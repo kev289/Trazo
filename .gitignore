@@ -1,0 +1,18 @@
+# Go
+api/bin/
+*.exe
+*.test
+*.out
+
+# Node
+node_modules/
+web/dist/
+
+# Entorno
+.env
+*.local
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store

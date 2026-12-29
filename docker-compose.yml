@@ -1,0 +1,16 @@
+services:
+  db:
+    # Imagen oficial de Postgres con pgvector incluido. pg_trgm viene en contrib.
+    image: pgvector/pgvector:pg17
+    container_name: trazo-db
+    environment:
+      POSTGRES_USER: trazo
+      POSTGRES_PASSWORD: trazo
+      POSTGRES_DB: trazo
+    ports:
+      - "5432:5432"
+    volumes:
+      - trazo-data:/var/lib/postgresql/data
+
+volumes:
+  trazo-data:
