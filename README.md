@@ -2,10 +2,12 @@
 
 IMS (sistema de gestión de inventarios) con base de datos vectorial para solucionar la poca trazabilidad de inventarios de consumibles. Está pensado para áreas administrativas y de mantenimiento que hoy llevan su inventario en Excel o en papel, sin saber bien qué tienen, qué gastan y qué deben comprar.
 
+La especificación completa (alcance por versiones, modelo de datos, arquitectura y decisiones) está en [docs/especificacion.md](docs/especificacion.md).
+
 ## Objetivo
 
 - Registrar cada entrada y salida de consumibles de forma simple.
-- Saber en todo momento el stock por área y producto.
+- Saber en todo momento el stock por sede y producto.
 - Avisar cuando un producto baja de su stock mínimo.
 - Encontrar productos aunque se escriban distinto ("guaya 2020", "gualla 2020", "ref 202089") y evitar duplicados.
 
