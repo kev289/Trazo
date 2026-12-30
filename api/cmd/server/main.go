@@ -13,10 +13,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/platform/config"
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 	"github.com/kev289/trazo/api/internal/productos"
+	"github.com/kev289/trazo/api/internal/usuarios"
 )
 
 func main() {
@@ -36,17 +38,34 @@ func main() {
 	defer pool.Close()
 	queries := sqlcdb.New(pool)
 
+	// Dos muxes:
+	//   - mux (público): rutas que no piden sesión, como /health y el login.
+	//   - protegido: todo lo demás. Se monta en "/" envuelto en el middleware
+	//     de auth, así que cualquier ruta que no sea pública exige sesión.
+	//     Una ruta nueva va en "protegido" a menos que de verdad deba ser pública.
 	mux := http.NewServeMux()
+	protegido := http.NewServeMux()
+
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// TODO: registrar aquí las rutas de cada módulo (productos, movimientos, sedes).
+	if cfg.ModoDev {
+		log.Println("AVISO: TRAZO_MODO_DEV=true. Se acepta X-Org-ID sin sesión y la cookie va sin Secure. No usar en producción.")
+	}
 
 	// Cada módulo se arma de abajo hacia arriba: repo -> service -> handler.
 	// main es el único que conoce las tres piezas y las conecta.
-	productos.NewHandler(productos.NewService(productos.NewRepo(queries))).Registrar(mux)
+	authSvc := auth.NewService(auth.NewRepo(pool))
+	auth.NewHandler(authSvc, !cfg.ModoDev).Registrar(mux, protegido)
+	usuarios.NewHandler(usuarios.NewService(usuarios.NewRepo(pool))).Registrar(protegido)
+	productos.NewHandler(productos.NewService(productos.NewRepo(queries))).Registrar(protegido)
+
+	// TODO: registrar aquí movimientos y sedes, en el mux protegido.
+
+	// "/" atrapa todo lo que no coincidió con una ruta pública más específica.
+	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.ModoDev).Requerir(protegido))
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

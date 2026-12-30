@@ -259,7 +259,13 @@ REST con JSON. Borrador de rutas para v1:
 | Método | Ruta | Uso |
 |--------|------|-----|
 | `GET` | `/health` | Estado del servidor |
+| `POST` | `/auth/registro` | Crear empresa, primera sede y admin (deja la sesión iniciada) |
 | `POST` | `/auth/login` | Inicio de sesión |
+| `POST` | `/auth/logout` | Cierre de sesión |
+| `GET` | `/me` | Usuario, organización y sede de la sesión |
+| `GET` | `/usuarios` | Usuarios de la organización (admin) |
+| `POST` | `/usuarios` | Crear usuario con rol y sede (admin) |
+| `POST` | `/usuarios/{id}/desactivar` | Desactivar usuario y cerrar sus sesiones (admin) |
 | `POST` | `/auth/carnet` | Identificación por carnet en kiosco |
 | `GET` | `/sedes` | Sedes de la organización |
 | `GET` | `/categorias` | Categorías y sus esquemas |
@@ -360,6 +366,14 @@ Cada paso se divide en issues pequeños en GitHub, con una definición clara de 
 | IMS, no WMS | Mantener el alcance enfocado en trazabilidad de consumibles |
 | Migraciones con `goose` | Un solo archivo por migración con su Up y su Down; sqlc lo lee directo y se puede correr con `go run` sin instalar nada |
 | Llaves foráneas compuestas con `org_id` | La base impide mezclar datos de dos organizaciones aunque el código tenga un error |
+| Correo único en todo Trazo | El login es solo correo + contraseña, sin "código de empresa". Una persona en dos empresas usa dos correos |
+| Contraseñas con bcrypt (costo 12) | Hash lento con sal incluida; en la base nunca queda la contraseña |
+| Sesiones en el servidor, no JWT | Logout y desactivar un usuario cortan el acceso al instante. En la base va solo el hash SHA-256 del token |
+| Cookie HttpOnly, Secure, SameSite=Lax | El JavaScript no puede leer el token y otros sitios no pueden mandar POST con la sesión |
+| Mismo error para correo inexistente y contraseña mala | No se puede averiguar qué correos tienen cuenta |
+| Límite de 5 logins fallidos por correo cada 15 min | Frena a quien prueba contraseñas. Vive en memoria; con varios servidores pasa a Postgres o Redis |
+| Header `X-Org-ID` solo con `TRAZO_MODO_DEV=true` | Sirve para desarrollar sin login y no deja un hueco en producción |
+| Usuarios se desactivan, no se borran | Sus movimientos siguen apuntando a ellos y el historial queda completo |
 
 ## 15. Pendientes e ideas por mejorar
 

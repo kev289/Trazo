@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 )
@@ -58,7 +59,7 @@ func nuevoEntorno(t *testing.T) *entorno {
 
 	mux := http.NewServeMux()
 	NewHandler(NewService(NewRepo(sqlcdb.New(pool)))).Registrar(mux)
-	e.srv = httptest.NewServer(mux)
+	e.srv = httptest.NewServer(orgDelHeader(mux))
 
 	// t.Cleanup corre al final del test, pase o falle. Se borra en orden
 	// inverso porque nada se borra en cascada.
@@ -72,6 +73,18 @@ func nuevoEntorno(t *testing.T) *entorno {
 		pool.Close()
 	})
 	return e
+}
+
+// orgDelHeader hace en los tests lo que el middleware de auth hace en modo
+// desarrollo: toma X-Org-ID y mete esa organización en el context. Así estos
+// tests prueban productos sin tener que registrar una empresa y hacer login.
+func orgDelHeader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if id, err := uuid.Parse(r.Header.Get("X-Org-ID")); err == nil {
+			r = r.WithContext(auth.ConSesion(r.Context(), auth.Sesion{OrgID: id}))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func ejecutar(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {

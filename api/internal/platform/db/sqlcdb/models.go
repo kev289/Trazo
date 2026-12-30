@@ -41,7 +41,7 @@ type Movimiento struct {
 	CreadoEn          time.Time
 }
 
-type Organizacione struct {
+type Organizacion struct {
 	ID       uuid.UUID
 	Nombre   string
 	CreadoEn time.Time
@@ -68,12 +68,23 @@ type Sede struct {
 	CreadoEn time.Time
 }
 
+type Sesion struct {
+	TokenHash []byte
+	OrgID     uuid.UUID
+	UsuarioID uuid.UUID
+	CreadoEn  time.Time
+	ExpiraEn  time.Time
+}
+
 type Usuario struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	SedeID   *uuid.UUID
-	Nombre   string
-	Carnet   *string
-	Rol      string
-	CreadoEn time.Time
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	SedeID         *uuid.UUID
+	Nombre         string
+	Carnet         *string
+	Rol            string
+	CreadoEn       time.Time
+	Correo         *string
+	ContrasenaHash *string
+	Activo         bool
 }
