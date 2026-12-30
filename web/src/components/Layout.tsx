@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useLogout, useSesion } from '../features/auth/api'
-import logoOscuro from '../assets/logo-oscuro.svg'
+import logoBlanco from '../assets/logo-blanco.svg'
 
 // Layout es el marco de la app con sesión: barra lateral negra a la izquierda
 // y el contenido de cada pantalla a la derecha (<Outlet />).
@@ -16,7 +16,7 @@ export function Layout() {
   return (
     <div className="app">
       <aside className="barra">
-        <img src={logoOscuro} alt="Trazo" className="barra__logo" />
+        <img src={logoBlanco} alt="Trazo" className="barra__logo" />
 
         <nav className="barra__nav" aria-label="Principal">
           {/* NavLink pone la clase "active" cuando la ruta coincide. */}
