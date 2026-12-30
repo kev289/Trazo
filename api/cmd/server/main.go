@@ -25,7 +25,7 @@ func main() {
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// TODO: registrar aquí las rutas de cada módulo (productos, movimientos, areas).
+	// TODO: registrar aquí las rutas de cada módulo (productos, movimientos, sedes).
 
 	srv := &http.Server{
 		Addr:              ":" + port,
