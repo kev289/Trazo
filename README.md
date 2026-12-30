@@ -68,8 +68,13 @@ trazo/
 # Base de datos
 docker compose up -d
 
-# API
+# Migraciones (crea las tablas). Usa goose sin instalarlo.
 cd api
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 \
+  -dir db/migrations postgres "postgres://trazo:trazo@localhost:5432/trazo?sslmode=disable" up
+# Para deshacerlas todas: cambiar "up" por "reset"
+
+# API
 go run ./cmd/server
 # GET http://localhost:8080/health
 
