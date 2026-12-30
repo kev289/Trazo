@@ -49,7 +49,7 @@ trazo/
 │   ├── internal/
 │   │   ├── productos/            # handler.go, service.go, repo.go
 │   │   ├── movimientos/
-│   │   ├── areas/
+│   │   ├── sedes/
 │   │   ├── alertas/worker.go     # revisión de stock mínimo
 │   │   ├── auth/
 │   │   └── platform/             # config, db, middleware
@@ -79,7 +79,7 @@ go run ./cmd/server
 # GET http://localhost:8080/health
 
 # Frontend
-cd web
+cd ../web
 npm install
 npm run dev
 ```
