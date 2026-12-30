@@ -115,7 +115,7 @@ productos      1──* movimientos *──1 sedes
 usuarios       1──* movimientos
 ```
 
-Borrador del SQL (PostgreSQL). Los nombres pueden cambiar al escribir las migraciones.
+Borrador del SQL (PostgreSQL). La versión vigente está en `api/db/migrations/0002_tablas_base.sql`; si difieren, manda la migración.
 
 ```sql
 CREATE TABLE organizaciones (
@@ -207,7 +207,7 @@ Ejemplo de `categorias.esquema` y `productos.atributos`:
 ## 7. Reglas del dominio
 
 - **Los movimientos son la fuente de verdad.** `existencias` es un resumen. Solo cambia dentro de la misma transacción que inserta el movimiento; ningún endpoint la edita directamente.
-- **Transferencia** entre sedes = una salida en la sede origen + una entrada en la sede destino, en una sola transacción y con el mismo `transferencia_id`. Más adelante se puede agregar un estado "en tránsito".
+- **Transferencia** entre sedes = una salida en la sede origen + una entrada en la sede destino, en una sola transacción y con el mismo `transferencia_id`. Las dos filas llevan `tipo = transferencia`; el signo de la cantidad dice cuál sale (negativa) y cuál entra (positiva). Más adelante se puede agregar un estado "en tránsito".
 - **Idempotencia**: cada movimiento lleva una clave única generada por el cliente. Si la red falla y el cliente reintenta, la base rechaza el duplicado y no se descuenta dos veces.
 - **Permisos por sede**: un operario solo registra y consulta en su sede. El admin ve todas.
 - **Stock negativo**: por defecto no se permite una salida mayor al stock. Si pasa, se registra como ajuste con nota (decisión revisable).
@@ -358,6 +358,8 @@ Cada paso se divide en issues pequeños en GitHub, con una definición clara de 
 | Medidas desde los atributos, no desde el 3D | Las medidas de un escaneo no son confiables; las ingresadas sí |
 | El operario confirma lo que lee el OCR | El OCR se equivoca; un dato malo en inventario sale caro |
 | IMS, no WMS | Mantener el alcance enfocado en trazabilidad de consumibles |
+| Migraciones con `goose` | Un solo archivo por migración con su Up y su Down; sqlc lo lee directo y se puede correr con `go run` sin instalar nada |
+| Llaves foráneas compuestas con `org_id` | La base impide mezclar datos de dos organizaciones aunque el código tenga un error |
 
 ## 15. Pendientes e ideas por mejorar
 
