@@ -11,6 +11,11 @@ sql:
         # Columnas que aceptan null (proveedor, codigo_barras...) salen como
         # punteros (*string) en vez de tipos pgtype. nil = null.
         emit_pointers_for_null_types: true
+        # sqlc pasa el nombre de la tabla a singular quitando la "s" final, y en
+        # español eso no siempre sirve ("sesiones" -> "Sesione").
+        rename:
+          organizacione: Organizacion
+          sesione: Sesion
         # Cambiamos algunos tipos de Postgres por tipos de Go más cómodos.
         overrides:
           - db_type: "uuid"

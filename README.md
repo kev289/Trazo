@@ -51,7 +51,8 @@ trazo/
 │   │   ├── movimientos/
 │   │   ├── sedes/
 │   │   ├── alertas/worker.go     # revisión de stock mínimo
-│   │   ├── auth/
+│   │   ├── auth/                 # registro, login, sesiones y middleware
+│   │   ├── usuarios/             # gestión de usuarios (solo admin)
 │   │   └── platform/             # config, db, middleware
 │   ├── db/
 │   │   ├── migrations/           # SQL de esquema
@@ -74,9 +75,15 @@ go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 \
   -dir db/migrations postgres "postgres://trazo:trazo@localhost:5432/trazo?sslmode=disable" up
 # Para deshacerlas todas: cambiar "up" por "reset"
 
-# API
+# API (en desarrollo, con el modo dev encendido; ver "Login y sesiones")
+export DATABASE_URL="postgres://trazo:trazo@localhost:5432/trazo?sslmode=disable"
+export TRAZO_MODO_DEV=true
 go run ./cmd/server
 # GET http://localhost:8080/health
+
+# Tests (los de integración usan la base local)
+export TRAZO_TEST_DATABASE_URL="$DATABASE_URL"
+go test ./...
 
 # Frontend
 cd ../web
@@ -84,6 +91,24 @@ npm install
 npm run dev
 ```
 
+## Login y sesiones
+
+- `POST /auth/registro` crea una empresa, su primera sede y el usuario admin, y deja la sesión iniciada.
+- `POST /auth/login` y `POST /auth/logout` abren y cierran la sesión. La sesión viaja en la cookie `trazo_sesion` (HttpOnly, Secure, SameSite=Lax) y dura 7 días.
+- `GET /me` devuelve el usuario, su organización y su sede.
+- `GET /usuarios`, `POST /usuarios` y `POST /usuarios/{id}/desactivar` son solo para admin.
+- Cualquier ruta que no sea pública pide sesión (401). Un rol sin permiso recibe 403.
+
+Probar con curl:
+
+```bash
+curl -c cookies.txt -X POST localhost:8080/auth/registro \
+  -d '{"empresa":"Papelería Demo","nombre":"Ana","correo":"ana@demo.test","contrasena":"clave-segura-123"}'
+curl -b cookies.txt localhost:8080/me
+```
+
+**Modo dev** (`TRAZO_MODO_DEV=true`): acepta el header `X-Org-ID` en peticiones sin sesión, como antes del login (lo usa `scripts/probar_productos.sh`), y la cookie va sin `Secure` para funcionar con `http://localhost`. Viene apagado por defecto: nunca encenderlo en producción.
+
 ## Estado
 
-Esqueleto inicial. Los módulos tienen solo su declaración de paquete y se van a implementar paso a paso.
+En construcción. Listos: migraciones, productos, login multiempresa y gestión de usuarios. Siguen movimientos, sedes y el frontend.
