@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -9 96 96">
+<defs><clipPath id="banda" clipPathUnits="userSpaceOnUse"><path d="M-4 66 Q4 60 11 66 T26 66 T41 66 T56 66 L56 74 Q48 80 41 74 T26 74 T11 74 T-4 74 Z"/></clipPath></defs>
+<rect x="-22" y="-9" width="96" height="96" rx="14" fill="#0b0b0b"/>
+<path d="M0 5 H40 M20 5 V55" fill="none" stroke="#ffffff" stroke-width="10"/>
+<g clip-path="url(#banda)"><rect x="-10" y="56" width="72" height="28" fill="#14b8a6"/></g>
+</svg>

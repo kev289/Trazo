@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -15 290 115">
+<defs><clipPath id="banda" clipPathUnits="userSpaceOnUse"><path d="M-4 66 Q4 60 11 66 T26 66 T41 66 T56 66 L56 74 Q48 80 41 74 T26 74 T11 74 T-4 74 Z"/></clipPath></defs>
+<rect x="-20" y="-15" width="290" height="115" fill="#ffffff"/>
+<g fill="none" stroke="#0b0b0b" stroke-width="10" stroke-linejoin="miter" stroke-linecap="butt">
+<path d="M0 5 H40 M20 5 V55"/><path d="M57 55 V5 H81 L87 11 V24 L81 30 H57 M72 30 L87 55"/><path d="M107 55 L124 5 L141 55 M114 38 H134"/><path d="M158 5 H194 L158 55 H194"/><path d="M220 5 H232 L244 17 V43 L232 55 H220 L208 43 V17 Z"/></g>
+<g clip-path="url(#banda)"><rect x="-10" y="56" width="72" height="28" fill="#0b0b0b"/><g fill="none" stroke="#ffffff" stroke-width="1.4"><path d="M-10 60 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0"/><path d="M-10 64 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0"/><path d="M-10 68 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0"/><path d="M-10 72 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0"/><path d="M-10 76 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0"/><path d="M-10 80 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0 t8 0"/></g></g>
+</svg>
