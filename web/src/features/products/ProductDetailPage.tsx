@@ -10,6 +10,7 @@ import { useIsAdmin } from '../../components/AdminOnly'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { isApiError } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
+import { ui } from '../../lib/ui'
 
 export function ProductDetailPage() {
   const { t } = useTranslation()
@@ -24,7 +25,7 @@ export function ProductDetailPage() {
   if (query.isError) {
     if (isApiError(query.error, 404)) {
       return (
-        <div className="state">
+        <div className={ui.state}>
           <p>{t('products.notFoundOrOtherCompany')}</p>
           <Link to="/products">{t('products.backToProducts')}</Link>
         </div>
@@ -54,38 +55,38 @@ export function ProductDetailPage() {
 
   return (
     <>
-      <Link to="/products" className="back-link">
+      <Link to="/products" className={ui.backLink}>
         {t('products.backToList')}
       </Link>
 
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <div>
-          <p className="mono text-muted">{p.sku}</p>
+          <p className="font-mono text-muted">{p.sku}</p>
           <h1>{p.name}</h1>
         </div>
-        <div className="page-header__actions">
-          <Link to={`/products/${p.id}/edit`} className="btn">
+        <div className={ui.pageHeaderActions}>
+          <Link to={`/products/${p.id}/edit`} className={ui.button()}>
             {t('common.edit')}
           </Link>
-          <Link to={`/labels?product=${p.id}`} className="btn">
+          <Link to={`/labels?product=${p.id}`} className={ui.button()}>
             {t('products.detail.printLabel')}
           </Link>
-          <button type="button" className="btn btn--primary" onClick={() => panel.open({ productId: p.id })}>
+          <button type="button" className={ui.button('primary')} onClick={() => panel.open({ productId: p.id })}>
             {t('products.detail.recordMovement')}
           </button>
         </div>
       </header>
 
       {alert && (
-        <p className={`notice notice--${alert === 'out' ? 'error' : 'warning'}`} role="status">
+        <p className={ui.notice(alert === 'out' ? 'error' : 'warning')} role="status">
           {alert === 'out' ? t('products.detail.outAlert') : t('products.detail.lowAlert')}
         </p>
       )}
 
-      <div className="grid">
-        <section className="card">
+      <div className="grid grid-cols-[minmax(260px,1fr)_2fr] items-start gap-5 max-lg:grid-cols-1">
+        <section className={ui.card}>
           <h2>{t('products.detail.data')}</h2>
-          <dl className="data">
+          <dl className={ui.data}>
             <dt>{t('products.fields.category')}</dt>
             <dd>{category?.name ?? t('common.none')}</dd>
             <dt>{t('products.fields.unit')}</dt>
@@ -95,7 +96,7 @@ export function ProductDetailPage() {
             <dt>{t('products.fields.supplier')}</dt>
             <dd>{p.supplier ?? t('common.none')}</dd>
             <dt>{t('products.fields.barcode')}</dt>
-            <dd className="mono">{p.barcode ?? t('common.none')}</dd>
+            <dd className="font-mono">{p.barcode ?? t('common.none')}</dd>
             {/* Attribute labels come from the category's template (data, not
                 UI text), so they are shown as they are. */}
             {attributes.map(([name, value]) => (
@@ -104,18 +105,18 @@ export function ProductDetailPage() {
           </dl>
         </section>
 
-        <section className="card card--table">
+        <section className={ui.cardTable}>
           <h2>{t('products.detail.stockBySite')}</h2>
           {p.stock_levels.length === 0 ? (
-            <p className="state">{t('products.detail.noStock')}</p>
+            <p className={ui.state}>{t('products.detail.noStock')}</p>
           ) : (
-            <table className="table">
+            <table className={ui.table}>
               <thead>
                 <tr>
                   <th>{t('products.detail.site')}</th>
-                  <th className="hide-mobile">{t('products.detail.location')}</th>
-                  <th className="num">{t('products.detail.quantity')}</th>
-                  <th className="num">{t('products.detail.minStock')}</th>
+                  <th className="max-md:hidden">{t('products.detail.location')}</th>
+                  <th className={ui.numHead}>{t('products.detail.quantity')}</th>
+                  <th className={ui.numHead}>{t('products.detail.minStock')}</th>
                   <th>{t('products.detail.status')}</th>
                 </tr>
               </thead>
@@ -125,18 +126,18 @@ export function ProductDetailPage() {
                   return (
                     <tr key={level.site_id}>
                       <td>{level.site_name}</td>
-                      <td className="hide-mobile">{level.location ?? t('common.none')}</td>
-                      <td className="num">
+                      <td className="max-md:hidden">{level.location ?? t('common.none')}</td>
+                      <td className={ui.numCell}>
                         {formatNumber(level.quantity)} {p.unit}
                       </td>
-                      <td className="num">
+                      <td className={ui.numCell}>
                         {formatNumber(level.min_stock)}
                         {level.site_min_stock !== null && (
                           <span className="text-muted"> ({t('products.detail.siteMinTag')})</span>
                         )}
                       </td>
                       <td>
-                        <span className={`badge badge--${status}`}>{t(`products.stockStatus.${status}`)}</span>
+                        <span className={ui.badge(status === 'ok' ? 'default' : status)}>{t(`products.stockStatus.${status}`)}</span>
                       </td>
                     </tr>
                   )
@@ -145,8 +146,8 @@ export function ProductDetailPage() {
               <tfoot>
                 <tr>
                   <td>{t('products.detail.total')}</td>
-                  <td className="hide-mobile" />
-                  <td className="num">
+                  <td className="max-md:hidden" />
+                  <td className={ui.numCell}>
                     {formatNumber(total)} {p.unit}
                   </td>
                   <td />
@@ -159,12 +160,12 @@ export function ProductDetailPage() {
       </div>
 
       {isAdmin && (
-        <div className="section-gap">
+        <div className="mt-5">
           <SiteMinStockForm product={p} />
         </div>
       )}
 
-      <div className="section-gap">
+      <div className="mt-5">
         <MovementHistory productId={p.id} />
       </div>
     </>

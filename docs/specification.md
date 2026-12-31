@@ -314,7 +314,7 @@ REST with JSON. Draft of the v1 routes:
 | `POST` | `/categories` | Create a category with its template (admin, done) |
 | `PUT` | `/categories/{id}` | Rename and change the template; refused if it breaks existing products (admin, done) |
 | `DELETE` | `/categories/{id}` | Delete a category that no product uses (admin, done) |
-| `GET` | `/products?q=` | List and search products |
+| `GET` | `/products?q=&category_id=&site_id=&stock=` | List and search products, with each one's stock in scope (`site_id` or every active site), its state (`ok`, `low`, `out`) and its stock by site (done) |
 | `GET` | `/products/{id}` | Detail with stock per site |
 | `POST` | `/products` | Create a product (validates attributes against the schema) |
 | `GET` | `/products/code/{code}` | Find by SKU, barcode or QR |

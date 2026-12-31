@@ -1,4 +1,5 @@
 import { useId, type InputHTMLAttributes } from 'react'
+import { ui } from '../lib/ui'
 
 // Field is an input with its label and its error message.
 // It takes any <input> prop (type, value, onChange, autoFocus...) and passes
@@ -16,7 +17,7 @@ export function Field({ label, error, hint, ...props }: Props) {
   const messageId = `${id}-message`
 
   return (
-    <div className="field">
+    <div className={ui.field}>
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
@@ -25,11 +26,11 @@ export function Field({ label, error, hint, ...props }: Props) {
         {...props}
       />
       {error ? (
-        <p id={messageId} className="field__error">
+        <p id={messageId} className={ui.fieldError}>
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="field__hint">
+        <p id={messageId} className={ui.fieldHint}>
           {hint}
         </p>
       ) : null}

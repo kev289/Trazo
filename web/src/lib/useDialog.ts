@@ -13,9 +13,10 @@ export function useDialog<T extends HTMLElement>(onClose: () => void) {
   // The latest onClose, without re-running the effect when it changes.
   const close = useRef(onClose)
   close.current = onClose
+  // Read on the first render, before the dialog's own fields take the focus.
+  const opener = useRef(document.activeElement as HTMLElement | null)
 
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
@@ -43,7 +44,7 @@ export function useDialog<T extends HTMLElement>(onClose: () => void) {
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = overflow
-      opener?.focus?.()
+      opener.current?.focus?.()
     }
   }, [])
 

@@ -7,6 +7,7 @@ import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import { ApiError } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
 import i18n from '../../i18n'
+import { cx, ui } from '../../lib/ui'
 
 // useSiteMinStockForm holds the form's logic: which site, what minimum, the
 // validation and the request. The component below only draws it.
@@ -80,11 +81,11 @@ export function SiteMinStockForm({ product }: { product: ProductDetail }) {
   const selectId = useId()
 
   return (
-    <form onSubmit={form.save} noValidate className="card form">
+    <form onSubmit={form.save} noValidate className={cx(ui.card, ui.form)}>
       <h2>{t('products.siteMin.title')}</h2>
       <p className="text-muted">{t('products.siteMin.hint', { min: formatNumber(product.min_stock) })}</p>
 
-      <div className="field">
+      <div className={ui.field}>
         <label htmlFor={selectId}>{t('products.siteMin.site')}</label>
         <select
           id={selectId}
@@ -99,7 +100,7 @@ export function SiteMinStockForm({ product }: { product: ProductDetail }) {
             </option>
           ))}
         </select>
-        {form.errors.site && <p className="field__error">{form.errors.site}</p>}
+        {form.errors.site && <p className={ui.fieldError}>{form.errors.site}</p>}
       </div>
 
       <Field
@@ -113,21 +114,21 @@ export function SiteMinStockForm({ product }: { product: ProductDetail }) {
       />
 
       {form.error && (
-        <p className="notice notice--error" role="alert">
+        <p className={ui.notice('error')} role="alert">
           {form.error}
         </p>
       )}
       {form.saved && (
-        <p className="notice notice--ok" role="status">
+        <p className={ui.notice('ok')} role="status">
           {t('products.siteMin.saved')}
         </p>
       )}
 
-      <div className="form__actions">
-        <button type="submit" className="btn btn--primary" disabled={form.saving}>
+      <div className={ui.formActions}>
+        <button type="submit" className={ui.button('primary')} disabled={form.saving}>
           {form.saving ? t('products.siteMin.saving') : t('products.siteMin.save')}
         </button>
-        <button type="button" className="btn" onClick={form.clear} disabled={form.saving}>
+        <button type="button" className={ui.button()} onClick={form.clear} disabled={form.saving}>
           {t('products.siteMin.clear')}
         </button>
       </div>

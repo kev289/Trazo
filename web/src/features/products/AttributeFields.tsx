@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TemplateField } from '../categories/api'
 import type { AttributeValues } from './attributes'
+import { ui } from '../../lib/ui'
 
 // AttributeFields draws one input per field of the category's template: a
 // number, a text or a list of options. Labels, units and options are the
@@ -22,7 +23,7 @@ export function AttributeFields({
   if (schema.length === 0) return <p className="text-muted">{t('products.form.noAttributes')}</p>
 
   return (
-    <div className="attributes">
+    <div>
       {schema.map((field) => {
         const inputId = `${id}-${field.key}`
         const messageId = `${inputId}-message`
@@ -35,7 +36,7 @@ export function AttributeFields({
           'aria-describedby': error || !field.required ? messageId : undefined,
         }
         return (
-          <div className="field" key={field.key}>
+          <div className={ui.field} key={field.key}>
             <label htmlFor={inputId}>{label}</label>
             {field.type === 'option' ? (
               <select {...common} onChange={(e) => onChange(field.key, e.target.value)}>
@@ -54,12 +55,12 @@ export function AttributeFields({
               />
             )}
             {error ? (
-              <p id={messageId} className="field__error">
+              <p id={messageId} className={ui.fieldError}>
                 {error}
               </p>
             ) : (
               !field.required && (
-                <p id={messageId} className="field__hint">
+                <p id={messageId} className={ui.fieldHint}>
                   {t('products.form.optional')}
                 </p>
               )

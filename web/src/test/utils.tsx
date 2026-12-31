@@ -22,6 +22,7 @@ export function renderWithProviders(ui: ReactElement, { route = '/', path = '*' 
           <Routes>
             <Route path={path} element={ui} />
             <Route path="/products/:id" element={<p>product page</p>} />
+            <Route path="/home" element={<p>home page</p>} />
           </Routes>
         </MovementPanelProvider>
       </MemoryRouter>

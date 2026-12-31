@@ -10,6 +10,7 @@ import { ApiError, isApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import { formatNumber } from '../../lib/format'
 import { newIdempotencyKey } from '../../lib/idempotency'
+import { cx, ui } from '../../lib/ui'
 
 // The form to record a movement.
 //
@@ -241,17 +242,17 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
 
   return (
     <form
-      className={variant === 'panel' ? 'movement-form movement-form--panel' : 'card movement-form'}
+      className={variant === 'panel' ? 'flex flex-1 flex-col' : cx(ui.card, 'max-w-[820px] [&>h2]:mb-3')}
       onSubmit={onSubmit}
       noValidate
       aria-label={t('movements.form.title')}
     >
       {variant === 'card' && <h2>{t('movements.form.title')}</h2>}
 
-      <fieldset className="segmented">
+      <fieldset className={ui.segmented}>
         <legend className="sr-only">{t('movements.form.type')}</legend>
         {types.map((option) => (
-          <label key={option} className="segmented__option">
+          <label key={option} className={ui.segmentedOption}>
             <input
               type="radio"
               name="type"
@@ -268,7 +269,7 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
       </fieldset>
 
       {!initialProductId && (
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="movement-code">{t('movements.form.code')}</label>
           <input
             id="movement-code"
@@ -285,15 +286,15 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
             aria-invalid={errors.product ? true : undefined}
             aria-describedby="movement-code-message"
           />
-          <p id="movement-code-message" className={errors.product ? 'field__error' : 'field__hint'}>
+          <p id="movement-code-message" className={errors.product ? ui.fieldError : ui.fieldHint}>
             {errors.product ?? (looking ? t('common.loading') : t('movements.form.codeHint'))}
           </p>
         </div>
       )}
 
       {productId && product.data && (
-        <p className="movement-form__product" aria-live="polite">
-          <span className="mono text-muted">{product.data.sku}</span> <strong>{product.data.name}</strong>
+        <p className="-mt-1 mb-4" aria-live="polite">
+          <span className="font-mono text-muted">{product.data.sku}</span> <strong>{product.data.name}</strong>
           {siteId && (
             <span className="text-muted">
               {' · '}
@@ -303,15 +304,15 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
         </p>
       )}
 
-      <div className="form__row">
-        <div className="field">
+      <div className={ui.formRow}>
+        <div className={ui.field}>
           <label htmlFor="movement-quantity">
             {type === 'adjustment' ? t('movements.form.adjustmentQuantity') : t('movements.form.quantity')}
           </label>
-          <div className="stepper">
+          <div className="grid grid-cols-[52px_minmax(0,1fr)_52px] gap-2 [&>input]:text-center [&>input]:font-display [&>input]:text-lg [&>input]:font-semibold [&>input]:tabular-nums">
             <button
               type="button"
-              className="stepper__button"
+              className="grid place-items-center rounded-md border border-line-strong bg-surface text-fg hover:bg-hover [&_svg]:size-5"
               aria-label={t('movements.form.minusOne')}
               onClick={() => setQuantity(step(quantity, -1, type))}
             >
@@ -329,19 +330,19 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
             />
             <button
               type="button"
-              className="stepper__button"
+              className="grid place-items-center rounded-md border border-line-strong bg-surface text-fg hover:bg-hover [&_svg]:size-5"
               aria-label={t('movements.form.plusOne')}
               onClick={() => setQuantity(step(quantity, 1, type))}
             >
               <PlusIcon />
             </button>
           </div>
-          <p id="movement-quantity-message" className={errors.quantity ? 'field__error' : 'field__hint'}>
+          <p id="movement-quantity-message" className={errors.quantity ? ui.fieldError : ui.fieldHint}>
             {errors.quantity ?? (type === 'adjustment' ? t('movements.form.adjustmentHint') : product.data?.unit ?? '')}
           </p>
         </div>
 
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="movement-site">{type === 'transfer' ? t('movements.form.fromSite') : t('movements.form.site')}</label>
           {operatorSite ? (
             // An operator always works at their own site: it is shown, not chosen.
@@ -361,11 +362,11 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
               ))}
             </select>
           )}
-          {errors.site && <p className="field__error">{errors.site}</p>}
+          {errors.site && <p className={ui.fieldError}>{errors.site}</p>}
         </div>
 
         {type === 'transfer' && (
-          <div className="field">
+          <div className={ui.field}>
             <label htmlFor="movement-to-site">{t('movements.form.toSite')}</label>
             <select
               id="movement-to-site"
@@ -382,12 +383,12 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
                   </option>
                 ))}
             </select>
-            {errors.toSite && <p className="field__error">{errors.toSite}</p>}
+            {errors.toSite && <p className={ui.fieldError}>{errors.toSite}</p>}
           </div>
         )}
       </div>
 
-      <div className="field">
+      <div className={ui.field}>
         <label htmlFor="movement-note">
           {t('movements.form.note')}
           {type !== 'adjustment' && <span className="text-muted"> ({t('movements.form.optional')})</span>}
@@ -401,26 +402,26 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
           onChange={(e) => setNote(e.target.value)}
           aria-invalid={errors.note ? true : undefined}
         />
-        {errors.note && <p className="field__error">{errors.note}</p>}
+        {errors.note && <p className={ui.fieldError}>{errors.note}</p>}
       </div>
 
       {notice && (
-        <p className={notice.kind === 'ok' ? 'notice notice--ok' : 'notice notice--error'} role="status">
+        <p className={ui.notice(notice.kind === 'ok' ? 'ok' : 'error')} role="status">
           {notice.text}
         </p>
       )}
 
       {productId && product.data && siteId && after !== null && (
-        <p className="movement-form__after">
+        <p className="mb-4 flex items-baseline justify-between gap-3 border-t border-line pt-4 [&_b]:font-display [&_b]:text-xl [&_b]:tabular-nums">
           <span>{t('movements.form.after')}</span>
-          <b className="num">
+          <b>
             {formatNumber(after)} {product.data.unit}
           </b>
         </p>
       )}
 
-      <div className="form__actions">
-        <button type="submit" className="btn btn--primary" disabled={saving}>
+      <div className={ui.formActions}>
+        <button type="submit" className={ui.button('primary')} disabled={saving}>
           {saving ? t('movements.form.saving') : t('movements.form.submit', { type: t(`movements.types.${type}`) })}
         </button>
       </div>

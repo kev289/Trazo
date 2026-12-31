@@ -12,6 +12,7 @@ import { isApiError } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
 import { formatNumber } from '../../lib/format'
 import { useDebounce } from '../../lib/useDebounce'
+import { cx, ui } from '../../lib/ui'
 
 // /products: the inventory list with its filters.
 //
@@ -80,27 +81,27 @@ export function ProductsPage() {
 
   return (
     <>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <div>
           <h1>{t('products.title')}</h1>
-          <p className="page-header__sub">{current.site?.name ?? t('site.all')}</p>
+          <p className={ui.pageHeaderSub}>{current.site?.name ?? t('site.all')}</p>
         </div>
-        <div className="page-header__actions">
-          <Link to="/labels" className="btn">
+        <div className={ui.pageHeaderActions}>
+          <Link to="/labels" className={ui.button()}>
             {t('products.printLabels')}
           </Link>
-          <Link to="/products/new" className="btn">
+          <Link to="/products/new" className={ui.button()}>
             {t('products.new')}
           </Link>
-          <button type="button" className="btn btn--primary" onClick={() => panel.open()}>
+          <button type="button" className={ui.button('primary')} onClick={() => panel.open()}>
             <PlusIcon />
             {t('movements.form.title')}
           </button>
         </div>
       </header>
 
-      <div className="toolbar">
-        <form onSubmit={onEnter} className="toolbar__search" role="search">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <form onSubmit={onEnter} className="relative flex min-h-field flex-[1_1_320px] items-center gap-3 rounded-md border border-line-strong bg-surface px-4 focus-within:shadow-ring [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-muted [&_input]:min-h-0 [&_input]:flex-1 [&_input]:border-0 [&_input]:bg-transparent [&_input]:p-0 [&_input]:shadow-none" role="search">
           <SearchIcon />
           <label htmlFor="search" className="sr-only">
             {t('products.searchLabel')}
@@ -117,9 +118,9 @@ export function ProductsPage() {
               setNotice('')
             }}
           />
-          {query.isFetching && !query.isPending && <span className="spinner" aria-label={t('products.searching')} />}
+          {query.isFetching && !query.isPending && <span className={ui.spinner} aria-label={t('products.searching')} />}
         </form>
-        <div className="toolbar__field">
+        <div className="flex-[0_1_260px] max-md:flex-[1_1_100%]">
           <label htmlFor="filter-category" className="sr-only">
             {t('products.filters.category')}
           </label>
@@ -134,12 +135,12 @@ export function ProductsPage() {
         </div>
       </div>
 
-      <div className="chips" role="group" aria-label={t('products.filters.stock')}>
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label={t('products.filters.stock')}>
         {filters.stockOptions.map((option) => (
           <button
             key={option}
             type="button"
-            className="chip"
+            className={ui.chip}
             aria-pressed={filters.stock === option}
             onClick={() => filters.setStock(option)}
           >
@@ -149,7 +150,7 @@ export function ProductsPage() {
       </div>
 
       {notice && (
-        <p className="notice" role="status">
+        <p className={ui.notice()} role="status">
           {notice}
         </p>
       )}
@@ -162,34 +163,34 @@ export function ProductsPage() {
         <NoResults q={filters.q} page={filters.page} filtered={filters.active} onClear={clearFilters} />
       ) : (
         <>
-          <div className="card card--table">
-            <table className="table">
+          <div className={ui.cardTable}>
+            <table className={ui.table}>
               <thead>
                 <tr>
                   <th>{t('products.fields.sku')}</th>
                   <th>{t('products.fields.name')}</th>
-                  <th className="hide-mobile">{t('products.fields.category')}</th>
-                  <th className="num">{allSites ? t('products.list.totalStock') : t('products.list.stock')}</th>
-                  {allSites && <th className="hide-mobile">{t('products.list.bySite')}</th>}
+                  <th className="max-md:hidden">{t('products.fields.category')}</th>
+                  <th className={ui.numHead}>{allSites ? t('products.list.totalStock') : t('products.list.stock')}</th>
+                  {allSites && <th className="max-md:hidden">{t('products.list.bySite')}</th>}
                   <th>{t('products.detail.status')}</th>
                 </tr>
               </thead>
               <tbody>
                 {products.map((p) => (
                   // key helps React know which row is which between renders.
-                  <tr key={p.id} onClick={() => navigate(`/products/${p.id}`)} className="row-link">
-                    <td className="mono">{p.sku}</td>
+                  <tr key={p.id} onClick={() => navigate(`/products/${p.id}`)} className={ui.rowLink}>
+                    <td className="font-mono">{p.sku}</td>
                     <td>
                       <Link to={`/products/${p.id}`} onClick={(e) => e.stopPropagation()}>
                         {p.name}
                       </Link>
                     </td>
-                    <td className="hide-mobile text-muted">{categoryName(p.category_id)}</td>
-                    <td className="num list-stock">
+                    <td className="text-muted max-md:hidden">{categoryName(p.category_id)}</td>
+                    <td className={cx(ui.numCell, 'text-xl')}>
                       {formatNumber(p.stock)} <span className="text-muted">{p.unit}</span>
                     </td>
                     {allSites && (
-                      <td className="hide-mobile">
+                      <td className="max-md:hidden">
                         <BySite item={p} />
                       </td>
                     )}
@@ -202,17 +203,17 @@ export function ProductsPage() {
             </table>
           </div>
 
-          <nav className="pagination" aria-label={t('products.pages')}>
+          <nav className="mt-4 flex items-center justify-end gap-4" aria-label={t('products.pages')}>
             <button
               type="button"
-              className="btn"
+              className={ui.button()}
               disabled={filters.page <= 1}
               onClick={() => filters.setPage(filters.page - 1)}
             >
               {t('products.previous')}
             </button>
             <span>{t('products.page', { page: filters.page })}</span>
-            <button type="button" className="btn" disabled={!hasNext} onClick={() => filters.setPage(filters.page + 1)}>
+            <button type="button" className={ui.button()} disabled={!hasNext} onClick={() => filters.setPage(filters.page + 1)}>
               {t('products.next')}
             </button>
           </nav>
@@ -225,7 +226,7 @@ export function ProductsPage() {
 export function StockBadge({ state }: { state: ProductListItem['stock_state'] }) {
   const { t } = useTranslation()
   return (
-    <span className={state === 'ok' ? 'badge' : `badge badge--${state}`}>{t(`products.stockStatus.${state}`)}</span>
+    <span className={ui.badge(state === 'ok' ? 'default' : state)}>{t(`products.stockStatus.${state}`)}</span>
   )
 }
 
@@ -233,7 +234,7 @@ function BySite({ item }: { item: ProductListItem }) {
   const { t } = useTranslation()
   if (item.stock_by_site.length === 0) return <span className="text-muted">{t('common.none')}</span>
   return (
-    <ul className="by-site">
+    <ul className="m-0 list-none p-0 text-sm leading-snug whitespace-nowrap [&>li+li]:text-muted">
       {item.stock_by_site.map((s) => (
         <li key={s.site_id}>
           {s.site_name} · {formatNumber(s.quantity)}
@@ -256,22 +257,22 @@ function NoResults({
 }) {
   const { t } = useTranslation()
   if (page > 1) {
-    return <p className="state">{t('products.noMorePages')}</p>
+    return <p className={ui.state}>{t('products.noMorePages')}</p>
   }
   if (filtered) {
     return (
-      <div className="state">
+      <div className={ui.state}>
         <p>{q ? t('products.noMatches', { q }) : t('products.filters.noMatches')}</p>
-        <button type="button" className="btn" onClick={onClear}>
+        <button type="button" className={ui.button()} onClick={onClear}>
           {t('products.filters.clear')}
         </button>
       </div>
     )
   }
   return (
-    <div className="state">
+    <div className={ui.state}>
       <p>{t('products.empty')}</p>
-      <Link to="/products/new" className="btn btn--primary">
+      <Link to="/products/new" className={ui.button('primary')}>
         {t('products.createFirst')}
       </Link>
     </div>

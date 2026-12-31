@@ -16,6 +16,7 @@ import { ErrorWithRetry, Loading } from '../../components/Status'
 import { ApiError, isApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import i18n from '../../i18n'
+import { cx, ui } from '../../lib/ui'
 
 // The same screen creates (/settings/categories/new) and edits
 // (/settings/categories/:id) a category and its template.
@@ -29,7 +30,7 @@ function EditCategory({ id }: { id: string }) {
   const query = useCategory(id)
   if (query.isPending) return <Loading text={t('categories.loadingOne')} />
   if (query.isError) {
-    if (isApiError(query.error, 404)) return <p className="state">{t('categories.notFound')}</p>
+    if (isApiError(query.error, 404)) return <p className={ui.state}>{t('categories.notFound')}</p>
     return <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
   }
   // key: if the category changes (another id), the form starts over.
@@ -71,14 +72,14 @@ function CategoryForm({ category }: { category?: Category }) {
 
   return (
     <>
-      <Link to="/settings/categories" className="back-link">
+      <Link to="/settings/categories" className={ui.backLink}>
         {t('categories.backToList')}
       </Link>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{category ? t('categories.form.editTitle', { name: category.name }) : t('categories.form.newTitle')}</h1>
       </header>
 
-      <form onSubmit={submit} noValidate className="card form">
+      <form onSubmit={submit} noValidate className={cx(ui.card, ui.form)}>
         <Field
           label={t('categories.name')}
           autoFocus={!category}
@@ -89,7 +90,7 @@ function CategoryForm({ category }: { category?: Category }) {
         />
 
         {category && category.product_count > 0 && (
-          <p className="notice" role="status">
+          <p className={ui.notice()} role="status">
             {t('categories.form.inUse', { count: category.product_count })}
           </p>
         )}
@@ -104,16 +105,16 @@ function CategoryForm({ category }: { category?: Category }) {
         />
 
         {errors.general && (
-          <p className="notice notice--error" role="alert">
+          <p className={ui.notice('error')} role="alert">
             {errors.general}
           </p>
         )}
 
-        <div className="form__actions">
-          <Link to="/settings/categories" className="btn">
+        <div className={ui.formActions}>
+          <Link to="/settings/categories" className={ui.button()}>
             {t('common.cancel')}
           </Link>
-          <button type="submit" className="btn btn--primary" disabled={mutation.isPending}>
+          <button type="submit" className={ui.button('primary')} disabled={mutation.isPending}>
             {mutation.isPending
               ? t('categories.form.saving')
               : category
@@ -137,23 +138,23 @@ function DeleteCategory({ id }: { id: string }) {
   const [confirming, setConfirming] = useState(false)
 
   return (
-    <section className="card form danger-zone">
+    <section className={cx(ui.card, ui.form, 'mt-4 border-danger')}>
       <h2>{t('categories.delete.title')}</h2>
       <p className="text-muted">{t('categories.delete.text')}</p>
       {remove.isError && (
-        <p className="notice notice--error" role="alert">
+        <p className={ui.notice('error')} role="alert">
           {errorMessage(remove.error)}
         </p>
       )}
-      <div className="form__actions">
+      <div className={ui.formActions}>
         {confirming ? (
           <>
-            <button type="button" className="btn" onClick={() => setConfirming(false)}>
+            <button type="button" className={ui.button()} onClick={() => setConfirming(false)}>
               {t('common.cancel')}
             </button>
             <button
               type="button"
-              className="btn btn--danger"
+              className={ui.button('danger')}
               disabled={remove.isPending}
               onClick={() => remove.mutate(id, { onSuccess: () => navigate('/settings/categories') })}
             >
@@ -161,7 +162,7 @@ function DeleteCategory({ id }: { id: string }) {
             </button>
           </>
         ) : (
-          <button type="button" className="btn" onClick={() => setConfirming(true)}>
+          <button type="button" className={ui.button()} onClick={() => setConfirming(true)}>
             {t('categories.delete.button')}
           </button>
         )}

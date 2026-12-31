@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { MovementHistory } from './MovementHistory'
 import { useMovementPanel } from './MovementPanel'
 import { PlusIcon } from '../../components/Icons'
+import { ui } from '../../lib/ui'
 
 // /movements: the history, and a button that opens the side panel to record
 // a movement.
@@ -23,10 +24,10 @@ export function MovementsPage() {
 
   return (
     <>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{t('movements.title')}</h1>
-        <div className="page-header__actions">
-          <button type="button" className="btn btn--primary" onClick={() => panel.open({ productId })}>
+        <div className={ui.pageHeaderActions}>
+          <button type="button" className={ui.button('primary')} onClick={() => panel.open({ productId })}>
             <PlusIcon />
             {t('movements.form.title')}
           </button>

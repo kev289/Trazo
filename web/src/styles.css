@@ -1,20 +1,26 @@
 /*
-  Trazo's styles. A single file of plain CSS, ordered by sections.
+  Trazo's styles: Tailwind CSS v4 on top of the design tokens.
 
   Design v0.2.0 (see docs/design-tokens.md): black and white with one accent.
-    - Every color, size and radius comes from the tokens below. A screen never
-      writes a hex value of its own.
-    - Teal (--accent) only marks the main action of a screen, the current dock
+    - The tokens are CSS variables, below in :root, with a light and a dark
+      set. @theme turns them into Tailwind utilities (bg-surface, text-muted,
+      text-base, rounded-md, h-control...). To change the look, change a
+      variable here; the components only use those utilities.
+    - Tailwind's own palette is switched off (--color-*: initial), so a
+      component cannot write a color that is not a token.
+    - Teal (accent) only marks the main action of a screen, the current dock
       section, the "Live" dot and the focus ring. Text on teal is always black.
     - Stock states are monochrome: a ring (low) and an inverted pill (out).
-      Red (--danger) is only for errors and deleting.
+      Red (danger) is only for errors and deleting.
     - Sizes are for a plant floor: 17 px text, 48 px minimum for anything
       pressed with a finger.
+  Repeated pieces (buttons, fields, tables, notices) are class recipes in
+  src/lib/ui.ts, so every screen draws them the same way.
 */
+@import 'tailwindcss';
 
-/* ---------- Tokens ---------- */
+/* ---------- Tokens that change with the theme ---------- */
 :root {
-  /* Color: light theme. */
   --bg: #ffffff;
   --surface: #ffffff; /* dock, cards, fields */
   --surface-2: #f4f4f3; /* read-only fields, quiet badges, the auth screens */
@@ -30,44 +36,14 @@
   --accent-soft: rgb(20 184 166 / 0.12);
   --danger: #b91c1c;
   --danger-bg: #fee2e2;
-
-  /* Type. */
-  --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Space Grotesk', var(--font);
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --text-xs: 0.875rem; /* 14 px: badges and shortcuts only */
-  --text-sm: 0.9375rem; /* 15 px: metadata, hints, labels */
-  --text-base: 1.0625rem; /* 17 px: body text, the minimum on the plant floor */
-  --text-lg: 1.25rem; /* 20 px: subtitles, the home search */
-  --text-xl: 1.625rem; /* 26 px: section titles, quantities in a list */
-  --text-2xl: clamp(1.875rem, 3.4vw, 2.5rem); /* 30-40 px: page titles */
-
-  /* Space (8 px grid), radii, heights, shadows. */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
-  --space-8: 64px;
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
-  --radius-pill: 999px;
-  --control: 48px; /* minimum height of anything pressed */
-  --input: 52px;
-  --search: 72px;
-  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.06);
+  --on-danger: #ffffff;
+  --media: #0b0b0b; /* behind the camera video */
+  --scrim: rgb(11 11 11 / 0.32); /* behind the side panel */
+  --elevation-float: 0 12px 32px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.06);
+  --elevation-panel: -16px 0 48px rgb(0 0 0 / 0.14);
   --ring: 0 0 0 3px rgb(20 184 166 / 0.55);
 
   color-scheme: light;
-  color: var(--fg);
-  background: var(--bg);
-  font-family: var(--font);
-  font-size: 16px;
-  line-height: 1.5;
 }
 
 /* Dark theme: the same idea at night. It follows the device unless the person
@@ -87,7 +63,10 @@
     --accent-soft: rgb(20 184 166 / 0.16);
     --danger: #f87171;
     --danger-bg: rgb(248 113 113 / 0.14);
-    --shadow-float: 0 14px 36px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+    --on-danger: #0b0b0b;
+    --scrim: rgb(0 0 0 / 0.6);
+    --elevation-float: 0 14px 36px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+    --elevation-panel: -16px 0 48px rgb(0 0 0 / 0.6);
     color-scheme: dark;
   }
 }
@@ -105,1236 +84,227 @@
   --accent-soft: rgb(20 184 166 / 0.16);
   --danger: #f87171;
   --danger-bg: rgb(248 113 113 / 0.14);
-  --shadow-float: 0 14px 36px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+  --on-danger: #0b0b0b;
+  --scrim: rgb(0 0 0 / 0.6);
+  --elevation-float: 0 14px 36px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+  --elevation-panel: -16px 0 48px rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
 
+/* ---------- The tokens as Tailwind utilities ---------- */
+/* inline: the utility points at the variable (bg-surface -> var(--surface)),
+   so the dark theme changes it without a dark: variant. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-on-danger: var(--on-danger);
+  --color-media: var(--media);
+  --color-scrim: var(--scrim);
+
+  --shadow-float: var(--elevation-float);
+  --shadow-panel: var(--elevation-panel);
+  --shadow-ring: var(--ring);
+}
+
+/* The same in both themes. */
+@theme {
+  /* Type. */
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --text-*: initial;
+  --text-xs: 0.875rem; /* 14 px: badges and shortcuts only */
+  --text-sm: 0.9375rem; /* 15 px: metadata, hints, labels */
+  --text-base: 1.0625rem; /* 17 px: body text, the minimum on the plant floor */
+  --text-lg: 1.25rem; /* 20 px: subtitles, the home search */
+  --text-xl: 1.625rem; /* 26 px: section titles, quantities in a list */
+  --text-2xl: clamp(1.875rem, 3.4vw, 2.5rem); /* 30-40 px: page titles */
+  --text-kiosk: clamp(1.75rem, 3.4vw, 2.5rem); /* product name in the kiosk */
+  --text-num: clamp(5.25rem, 11vw, 8.25rem); /* 84-132 px: stock in the kiosk */
+
+  /* Radii. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  /* Heights of controls: h-control, min-h-input, h-search, min-h-kiosk.
+     Spacing is Tailwind's 4 px grid (p-2 = 8 px, gap-6 = 24 px). */
+  --spacing-control: 48px; /* minimum height of anything pressed */
+  --spacing-input: 52px;
+  --spacing-field: 56px;
+  --spacing-search: 72px;
+  --spacing-kiosk-input: 88px;
+  --spacing-kiosk: 128px; /* the kiosk's Entry and Exit buttons */
+
+  /* Breakpoints of the layout: phones (md), tablets (lg), narrow laptops (xl). */
+  --breakpoint-md: 47.5rem; /* 760 px */
+  --breakpoint-lg: 56.25rem; /* 900 px */
+  --breakpoint-xl: 68.75rem; /* 1100 px */
+
+  /* Motion. All of it is switched off with "reduce motion" (base layer). */
+  --animate-rise: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-panel-in: panel-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade-in: fade-in 0.18s ease-out both;
+
+  @keyframes rise {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
 /* ---------- Base ---------- */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  font-size: var(--text-base);
-  background: var(--bg);
-  color: var(--fg);
-}
-
-h1,
-h2,
-p {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-h1 {
-  font-size: var(--text-2xl);
-  line-height: 1.1;
-}
-
-h2 {
-  font-size: 1.25rem;
-  line-height: 1.2;
-  margin-bottom: 0.75rem;
-}
-
-a {
-  color: var(--fg);
-  font-weight: 600;
-  text-underline-offset: 3px;
-}
-
-a:hover {
-  color: var(--accent-text);
-}
-
-/* Teal focus ring for everything used with a keyboard. */
-:focus-visible {
-  outline: none;
-  box-shadow: var(--ring);
-}
-
-.mono {
-  font-family: var(--mono);
-}
-
-.text-muted {
-  color: var(--muted);
-}
-
-/* Visible only to screen readers. */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* ---------- Buttons ---------- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: var(--control);
-  padding: 0 1.25rem;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--fg);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.btn:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
-.btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* The main action of a screen: one per screen. */
-.btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-.btn--primary:hover {
-  background: var(--accent-hover);
-  color: var(--on-accent);
-}
-
-.btn--wide {
-  width: 100%;
-}
-
-/* Inside table rows and dense lists; still 40 px tall. */
-.btn--small {
-  min-height: 40px;
-  padding: 0 0.85rem;
-  font-size: var(--text-sm);
-}
-
-.btn--danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #ffffff;
-}
-
-.btn--danger:hover {
-  background: var(--danger);
-  color: #ffffff;
-  filter: brightness(0.92);
-}
-
-/* Square button with an icon or a short code (theme, language). */
-.icon-btn {
-  display: grid;
-  place-items: center;
-  width: var(--control);
-  height: var(--control);
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.icon-btn:hover {
-  background: var(--hover);
-}
-
-.icon-btn svg {
-  width: 20px;
-  height: 20px;
-}
-
-/* ---------- Forms ---------- */
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin-bottom: 1.1rem;
-  flex: 1;
-}
-
-.field label {
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
-input,
-select,
-textarea {
-  width: 100%;
-  min-height: var(--input);
-  padding: 0.6rem 0.85rem;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  font: inherit;
-  background: var(--surface);
-  color: var(--fg);
-}
-
-textarea {
-  resize: vertical;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--ring);
-}
-
-input[aria-invalid='true'],
-select[aria-invalid='true'],
-textarea[aria-invalid='true'] {
-  border-color: var(--danger);
-}
-
-input[readonly] {
-  background: var(--surface-2);
-}
-
-.field__error {
-  color: var(--danger);
-  font-size: var(--text-sm);
-}
-
-.field__hint {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.form {
-  max-width: 720px;
-}
-
-.form__row {
-  display: flex;
-  gap: 1rem;
-}
-
-.form__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
-}
-
-fieldset {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 1rem;
-  margin: 0 0 1rem;
-}
-
-legend {
-  font-weight: 600;
-  padding: 0 0.25rem;
-}
-
-.checkbox {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--control);
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
-.checkbox input {
-  width: 22px;
-  height: 22px;
-  min-height: 0;
-  accent-color: var(--fg);
-}
-
-/* ---------- Cards and notices ---------- */
-.card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: 1.25rem;
-}
-
-/* Tables reach the card's edge and scroll if they do not fit. */
-.card--table {
-  padding: 0;
-  overflow-x: auto;
-}
-
-.card--table h2 {
-  padding: 1.25rem 1.25rem 0;
-}
-
-.notice {
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  margin-bottom: 1rem;
-}
-
-.notice--error {
-  border-color: var(--danger);
-  background: var(--danger-bg);
-  color: var(--danger);
-}
-
-/* Something to watch, not an error: a strong border, no color. */
-.notice--warning {
-  border: 2px solid var(--fg);
-  background: var(--surface);
-  color: var(--fg);
-}
-
-.notice--ok {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--fg);
-}
-
-/* ---------- Badges (stock and movement states) ---------- */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--surface);
-  color: var(--fg);
-}
-
-/* Below the minimum: a ring before the text. */
-.badge--low::before,
-.badge--out::before {
-  content: '';
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-}
-
-/* Out of stock: inverted, with a diamond. */
-.badge--out {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
-}
-
-.badge--out::before {
-  width: 8px;
-  height: 8px;
-  border-radius: 1px;
-  background: currentColor;
-  transform: rotate(45deg);
-}
-
-.badge--muted {
-  background: var(--surface-2);
-  color: var(--muted);
-}
-
-/* Movement types. The prefix keeps them apart from the stock badges
-   (badge--out there means "out of stock"). */
-.badge--move-in {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.badge--move-out {
-  background: var(--surface-2);
-}
-
-.badge--move-transfer {
-  border-color: var(--line-strong);
-}
-
-.badge--move-adjustment {
-  border-style: dashed;
-  border-color: var(--line-strong);
-}
-
-.qty {
-  font-family: var(--font-display);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.qty--in {
-  color: var(--accent-text);
-}
-
-.qty--out {
-  color: var(--fg);
-}
-
-/* ---------- States (loading, empty, error) ---------- */
-.state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 2.5rem 1rem;
-  color: var(--muted);
-  text-align: center;
-}
-
-.state--fullscreen {
-  min-height: 100vh;
-  justify-content: center;
-}
-
-.spinner {
-  width: 1.25rem;
-  height: 1.25rem;
-  border: 2px solid var(--line);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.7s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* ---------- Tables ---------- */
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table th,
-.table td {
-  padding: 0.9rem 1.25rem;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-
-.table th {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--muted);
-  border-bottom-color: var(--line-strong);
-  white-space: nowrap;
-}
-
-.table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.table tfoot td {
-  border-top: 1px solid var(--line-strong);
-  border-bottom: none;
-  font-weight: 700;
-}
-
-.table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.table td.num {
-  font-family: var(--font-display);
-  font-weight: 600;
-}
-
-.row-link {
-  cursor: pointer;
-}
-
-.row-link:hover {
-  background: var(--hover);
-}
-
-.row-link a {
-  color: var(--fg);
-  text-decoration: none;
-}
-
-/* ---------- Sign-in and sign-up screens ---------- */
-.auth {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 2rem 1rem;
-  background: var(--surface-2);
-}
-
-.auth__box {
-  width: 100%;
-  max-width: 420px;
-}
-
-.auth__logo {
-  display: block;
-  width: 200px;
-  margin: 0 auto 1.25rem;
-  color: var(--fg);
-}
-
-.auth__title {
-  font-size: 1.5rem;
-  margin-bottom: 1.25rem;
-}
-
-.auth__footer {
-  margin-top: 1.25rem;
-  text-align: center;
-  font-size: var(--text-sm);
-}
-
-.auth__language {
-  margin-top: 1rem;
-  justify-content: center;
-}
-
-/* ---------- Language switcher (sign-in and Settings) ---------- */
-/* Two buttons side by side; the chosen one is inverted. */
-.language {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.language__option {
-  min-height: 44px;
-  padding: 0 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.language__option:hover {
-  background: var(--hover);
-}
-
-.language__option[aria-pressed='true'] {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
-}
-
-/* ---------- App frame (dock + top bar + content) ---------- */
-.content {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 120px 2rem 3rem; /* leaves room for the dock on top */
-}
-
-/* Top right: live sign, language and theme (components/TopBar.tsx). */
-.topbar {
-  position: fixed;
-  top: 18px;
-  right: 18px;
-  z-index: 21;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Live connection sign (features/live/LiveStatus.tsx). */
-.live-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 var(--space-2) 0 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--fg);
-  white-space: nowrap;
-}
-
-.live-status__dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 2px solid var(--muted);
-}
-
-.live-status--live .live-status__dot {
-  border-color: var(--accent);
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
-}
-
-.live-status--connecting,
-.live-status--reconnecting {
-  color: var(--muted);
-}
-
-/* ---------- Dock ---------- */
-/* It floats at the top center. The bar always has the same size; when an icon
-   grows, it sticks out below the bar (like the macOS Dock, but downward
-   because this one sits on top). */
-.dock {
-  position: fixed;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  height: 66px;
-  padding: 8px 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-float);
-}
-
-.dock__logo {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-}
-
-.dock__logo svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.dock__divider {
-  flex: none;
-  width: 1px;
-  height: 36px;
-  margin: 6px 3px 0;
-  background: var(--line);
-}
-
-/* Dock.tsx changes --size according to the distance to the mouse. */
-.dock__item {
-  --size: 48px;
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--size);
-  height: var(--size);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--fg);
-  transition:
-    width 0.12s ease-out,
-    height 0.12s ease-out;
-}
-
-.dock__item:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
-.dock__icon {
-  display: grid;
-}
-
-.dock__icon svg {
-  width: calc(var(--size) * 0.52);
-  height: calc(var(--size) * 0.52);
-}
-
-/* Teal dot under the current section. */
-.dock__item.active::after {
-  content: '';
-  position: absolute;
-  bottom: -6px;
-  left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-/* Count on an icon (alerts nobody has seen yet). */
-.dock__badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border: 2px solid var(--surface);
-  border-radius: var(--radius-pill);
-  background: var(--fg);
-  color: var(--bg);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-}
-
-/* Section name: it shows on mouse hover or with keyboard focus. */
-.dock__label {
-  position: absolute;
-  top: calc(100% + 14px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--fg);
-  color: var(--bg);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.dock__item:hover .dock__label,
-.dock__item:focus-visible .dock__label {
-  opacity: 1;
-}
-
-/* ---------- Logo intro animation ---------- */
-/* The posts rise from below; the shelves are animated in Logo.tsx. */
-.logo__post {
-  transform-box: fill-box;
-  transform-origin: bottom;
-}
-
-.logo--intro .logo__post {
-  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@keyframes rise {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .logo--intro .logo__post,
-  .spinner {
-    animation: none;
-  }
-  .dock__item {
-    transition: none;
-  }
-}
-
-/* ---------- Page headers and sections ---------- */
-/* Titles say where you are and what is pending; no slogans. */
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.75rem;
-}
-
-.page-header__sub {
-  margin-top: 0.4rem;
-  color: var(--muted);
-  font-size: var(--text-lg);
-}
-
-.page-header__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.section-head h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-}
-
-.section-head a {
-  font-size: var(--text-sm);
-}
-
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-bottom: 0.5rem;
-  font-size: var(--text-sm);
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.section-gap {
-  margin-top: 1.25rem;
-}
-
-/* ---------- Home ---------- */
-/* The search is the main tool: big, with a strong border. */
-.home-search input {
-  min-height: var(--search);
-  padding: 0 1.25rem;
-  border: 2px solid var(--fg);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-lg);
-}
-
-.home-search__hint {
-  margin-top: 0.6rem;
-}
-
-.home-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-}
-
-.home-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 3rem;
-  margin-top: 3rem;
-  align-items: start;
-}
-
-/* Rows separated by lines, no cards on cards. */
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.list__row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  min-height: 76px;
-  padding: 0.9rem 0.25rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--fg);
-  text-decoration: none;
-  font-weight: 400;
-}
-
-a.list__row:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
-.list__row b {
-  display: block;
-  font-weight: 600;
-}
-
-.list__row small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.list__qty {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.list-empty {
-  padding: 1.5rem 0;
-  color: var(--muted);
-}
-
-/* ---------- Products ---------- */
-.search {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.search input {
-  min-height: 56px;
-  font-size: var(--text-base);
-  padding: 0 1rem;
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.pagination--inside {
-  padding: 0 1.25rem 1.25rem;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) 2fr;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.data {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.6rem 1rem;
-  margin: 0;
-}
-
-.data dt {
-  color: var(--muted);
-  text-transform: capitalize;
-}
-
-.data dd {
-  margin: 0;
-}
-
-/* ---------- Scanner and labels ---------- */
-.scanner {
-  display: grid;
-  gap: 1rem;
-}
-
-.scanner__legend {
-  font-size: var(--text-sm);
-  color: var(--muted);
-  margin-bottom: 0.25rem;
-}
-
-.scanner__status:empty {
-  display: none;
-}
-
-.scanner__camera {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.scanner__camera-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-
-.scanner__video {
-  width: 100%;
-  max-height: 60vh;
-  background: #0b0b0b;
-  border-radius: var(--radius);
-  object-fit: cover;
-}
-
-.labels-picker {
-  display: grid;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-
-.labels-picker__list,
-.labels-picker__picked {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.25rem;
-}
-
-.labels-picker__list {
-  max-height: 18rem;
-  overflow-y: auto;
-}
-
-.labels-picker__picked li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-/* ---------- Movements ---------- */
-.movement-form {
-  max-width: 820px;
-}
-
-.movement-form h2 {
-  margin-top: 0;
-}
-
-.movement-form__product {
-  margin: -0.25rem 0 1rem;
-}
-
-/* The movement type: radio buttons drawn as one segmented control. The real
-   radio stays (hidden) so the arrow keys and screen readers still work. The
-   chosen one is inverted; teal stays for the confirm button. */
-.segmented {
-  display: inline-flex;
-  flex-wrap: wrap;
-  margin: 0 0 1.25rem;
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.segmented__option {
-  position: relative;
-  cursor: pointer;
-}
-
-.segmented__option input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-}
-
-.segmented__option span {
-  display: flex;
-  align-items: center;
-  min-height: var(--control);
-  padding: 0 1.1rem;
-  font-weight: 600;
-}
-
-.segmented__option + .segmented__option span {
-  border-left: 1px solid var(--line-strong);
-}
-
-.segmented__option input:checked + span {
-  background: var(--fg);
-  color: var(--bg);
-}
-
-.segmented__option input:focus-visible + span {
-  box-shadow: inset 0 0 0 3px var(--accent);
-}
-
-.history-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  padding: 1rem 1.25rem 0;
-}
-
-.history-filters .field {
-  flex: 0 1 220px;
-}
-
-/* ---------- Categories and sites (Settings) ---------- */
-.template {
-  margin: 1.5rem 0 1rem;
-}
-
-.template__actions,
-.row-actions,
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.template__actions {
-  justify-content: space-between;
-}
-
-.template__buttons {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.row-actions {
-  justify-content: flex-end;
-}
-
-.inline-form input {
-  width: auto;
-  flex: 1;
-  min-width: 10rem;
-}
-
-.link-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.link-list a {
-  font-weight: 600;
-}
-
-.form--inline {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.form--inline .form__actions {
-  margin-top: 1.75rem;
-}
-
-.danger-zone {
-  margin-top: 1rem;
-  border-color: var(--danger);
-}
-
-/* ---------- Tablet and phone ---------- */
-@media (max-width: 1100px) {
-  /* The top bar no longer fits beside the dock: it moves into the page. */
-  .topbar {
-    position: static;
-    justify-content: flex-end;
-    padding: 18px 18px 0;
+@layer base {
+  html {
+    font-size: 16px;
+    line-height: 1.5;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
   }
 
-  .content {
-    padding-top: 72px;
-  }
-}
-
-@media (max-width: 900px) {
-  .grid,
-  .home-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-grid {
-    gap: 2.5rem;
-  }
-}
-
-@media (max-width: 760px) {
-  /* On phones the dock moves to the bottom of the screen and does not grow. */
-  .dock {
-    top: auto;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    left: 8px;
-    right: 8px;
-    transform: none;
-    justify-content: space-around;
-    gap: 2px;
-    height: 62px;
-    padding: 6px 4px;
-  }
-
-  .dock__logo,
-  .dock__divider {
-    display: none;
-  }
-
-  /* Seven sections share the width; each stays at least 44 px wide. */
-  .dock__item {
-    --size: 44px !important;
-    flex: 1 1 0;
-    width: auto;
-    min-width: 44px;
-    max-width: 56px;
-  }
-
-  .dock__label {
-    display: none;
-  }
-
-  .topbar {
-    padding: 12px 12px 0;
-  }
-
-  .content {
-    padding: 1rem 1rem 104px; /* leaves room for the dock at the bottom */
-  }
-
-  .home-search input {
-    min-height: 64px;
+  body {
     font-size: var(--text-base);
+    background: var(--bg);
+    color: var(--fg);
   }
 
-  .home-actions .btn {
-    flex: 1 1 100%;
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 
-  .form__row {
-    flex-direction: column;
-    gap: 0;
+  h1 {
+    font-size: var(--text-2xl);
+    line-height: 1.1;
   }
 
-  .hide-mobile {
-    display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .form--inline {
-    flex-direction: column;
-    align-items: stretch;
+  h2 {
+    font-size: var(--text-lg);
+    line-height: 1.2;
   }
 
-  .form--inline .form__actions {
-    margin-top: 0;
+  a {
+    color: var(--fg);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    color: var(--accent-text);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  /* Teal focus ring for everything used with a keyboard. */
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--ring);
+  }
+
+  /* Every field looks the same without a class of its own. */
+  input:where(:not([type='checkbox'], [type='radio'])),
+  select,
+  textarea {
+    width: 100%;
+    min-height: var(--spacing-input);
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--fg);
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--ring);
+  }
+
+  [aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+
+  input[readonly] {
+    background: var(--surface-2);
+  }
+
+  input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--fg);
+  }
+
+  fieldset {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 1rem;
+    margin: 0 0 1rem;
+  }
+
+  legend {
+    font-weight: 600;
+    padding: 0 0.25rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+    }
   }
 }

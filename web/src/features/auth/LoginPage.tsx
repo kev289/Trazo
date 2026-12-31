@@ -5,6 +5,7 @@ import { useLogin, useSession } from './api'
 import { AuthFrame } from './AuthFrame'
 import { Field } from '../../components/Field'
 import { errorMessage } from '../../lib/errors'
+import { ui } from '../../lib/ui'
 
 export function LoginPage() {
   const { t } = useTranslation()
@@ -55,17 +56,17 @@ export function LoginPage() {
         {/* The API answers with a code (invalid_credentials,
             too_many_attempts...) and errorMessage translates it. */}
         {login.isError && (
-          <p className="notice notice--error" role="alert">
+          <p className={ui.notice('error')} role="alert">
             {errorMessage(login.error)}
           </p>
         )}
 
-        <button type="submit" className="btn btn--primary btn--wide" disabled={login.isPending}>
+        <button type="submit" className={ui.button('primary', 'normal', true)} disabled={login.isPending}>
           {login.isPending ? t('auth.login.submitting') : t('auth.login.submit')}
         </button>
       </form>
 
-      <p className="auth__footer">
+      <p className="mt-5 text-center text-sm">
         {t('auth.login.noAccount')} <Link to="/signup">{t('auth.login.signupLink')}</Link>
       </p>
     </AuthFrame>

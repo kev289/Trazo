@@ -8,6 +8,7 @@ import { ApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import { formatNumber } from '../../lib/format'
 import i18n from '../../i18n'
+import { cx, ui } from '../../lib/ui'
 
 // Settings › Sites: add, rename, deactivate and reactivate sites (admin only).
 export function SitesPage() {
@@ -16,10 +17,10 @@ export function SitesPage() {
 
   return (
     <>
-      <Link to="/settings" className="back-link">
+      <Link to="/settings" className={ui.backLink}>
         {t('settings.backToSettings')}
       </Link>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{t('sites.title')}</h1>
       </header>
       <p className="text-muted">{t('sites.intro')}</p>
@@ -31,13 +32,13 @@ export function SitesPage() {
       ) : query.isError ? (
         <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
       ) : (
-        <section className="card card--table">
-          <table className="table">
+        <section className={ui.cardTable}>
+          <table className={ui.table}>
             <thead>
               <tr>
                 <th>{t('sites.name')}</th>
                 <th>{t('sites.status')}</th>
-                <th className="num">{t('sites.actions')}</th>
+                <th className={ui.numHead}>{t('sites.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -72,10 +73,10 @@ function NewSite() {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="card form form--inline">
+    <form onSubmit={submit} noValidate className={cx(ui.card, ui.form, 'mb-4 flex items-start gap-4 max-sm:flex-col max-sm:items-stretch')}>
       <Field label={t('sites.newName')} value={name} onChange={(e) => setName(e.target.value)} error={error} />
-      <div className="form__actions">
-        <button type="submit" className="btn btn--primary" disabled={create.isPending}>
+      <div className={ui.formActions}>
+        <button type="submit" className={ui.button('primary')} disabled={create.isPending}>
           {create.isPending ? t('sites.adding') : t('sites.add')}
         </button>
       </div>
@@ -112,17 +113,17 @@ function SiteRow({ site }: { site: Site }) {
     <tr>
       <td>
         {editing ? (
-          <form onSubmit={save} className="inline-form">
+          <form onSubmit={save} className="flex flex-wrap items-center gap-2 [&_input]:w-auto [&_input]:min-w-40 [&_input]:flex-1">
             <label className="sr-only" htmlFor={`site-${site.id}`}>
               {t('sites.name')}
             </label>
             <input id={`site-${site.id}`} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            <button type="submit" className="btn btn--small btn--primary" disabled={rename.isPending}>
+            <button type="submit" className={ui.button('primary', 'small')} disabled={rename.isPending}>
               {t('sites.save')}
             </button>
             <button
               type="button"
-              className="btn btn--small"
+              className={ui.button('default', 'small')}
               onClick={() => (setEditing(false), setName(site.name), setError(''))}
             >
               {t('common.cancel')}
@@ -132,22 +133,22 @@ function SiteRow({ site }: { site: Site }) {
           site.name
         )}
         {error && (
-          <p className="field__error" role="alert">
+          <p className={ui.fieldError} role="alert">
             {error}
           </p>
         )}
       </td>
       <td>
-        <span className={site.active ? 'badge' : 'badge badge--muted'}>
+        <span className={ui.badge(site.active ? 'default' : 'muted')}>
           {site.active ? t('sites.active') : t('sites.inactive')}
         </span>
       </td>
-      <td className="num">
-        <div className="row-actions">
+      <td className={ui.numCell}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {!editing && (
             <button
               type="button"
-              className="btn btn--small"
+              className={ui.button('default', 'small')}
               aria-label={t('sites.renameLabel', { name: site.name })}
               onClick={() => setEditing(true)}
             >
@@ -156,7 +157,7 @@ function SiteRow({ site }: { site: Site }) {
           )}
           <button
             type="button"
-            className="btn btn--small"
+            className={ui.button('default', 'small')}
             aria-label={
               site.active
                 ? t('sites.deactivateLabel', { name: site.name })

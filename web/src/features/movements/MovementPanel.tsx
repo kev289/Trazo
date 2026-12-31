@@ -5,6 +5,7 @@ import type { MovementType } from './api'
 import { CloseIcon } from '../../components/Icons'
 import { useDialog } from '../../lib/useDialog'
 import { useToast } from '../../lib/useToast'
+import { ui } from '../../lib/ui'
 
 // The movement side panel.
 //
@@ -23,6 +24,13 @@ type PanelApi = {
   close: () => void
   isOpen: boolean
 }
+
+// The panel slides in from the right; on a phone it takes the whole width.
+const panelClass =
+  'fixed inset-y-0 right-0 z-41 flex w-[min(520px,100vw)] animate-panel-in flex-col overflow-y-auto overscroll-contain bg-bg px-8 pb-8 pt-7 shadow-panel max-md:px-5 max-md:pt-5'
+// The "saved" notice floats at the bottom center, above the phone dock.
+const toastClass =
+  'fixed bottom-6 left-1/2 z-50 flex w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 animate-fade-in items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-float max-md:bottom-[88px]'
 
 const PanelContext = createContext<PanelApi | null>(null)
 
@@ -62,9 +70,9 @@ export function MovementPanelProvider({ children }: { children: ReactNode }) {
         />
       )}
       {toast.text && (
-        <div className="toast" role="status">
+        <div className={toastClass} role="status">
           <span>{toast.text}</span>
-          <button type="button" className="icon-btn icon-btn--small" aria-label={t('common.close')} onClick={toast.hide}>
+          <button type="button" className={ui.iconButtonSmall} aria-label={t('common.close')} onClick={toast.hide}>
             <CloseIcon />
           </button>
         </div>
@@ -87,11 +95,11 @@ function MovementPanel({
 
   return (
     <>
-      <div className="scrim" onClick={onClose} aria-hidden="true" />
-      <aside ref={panel} className="panel" role="dialog" aria-modal="true" aria-labelledby="movement-panel-title">
-        <div className="panel__head">
+      <div className="fixed inset-0 z-40 animate-fade-in bg-scrim" onClick={onClose} aria-hidden="true" />
+      <aside ref={panel} className={panelClass} role="dialog" aria-modal="true" aria-labelledby="movement-panel-title">
+        <div className="mb-6 flex items-start justify-between gap-3 [&>h2]:m-0 [&>h2]:text-xl">
           <h2 id="movement-panel-title">{t('movements.form.title')}</h2>
-          <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
+          <button type="button" className={ui.iconButton} aria-label={t('common.close')} onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
