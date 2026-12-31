@@ -29,6 +29,7 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | `golang.org/x/crypto` (`bcrypt`) | Password hashing | A slow hash with the salt inside, so the database never holds passwords | `internal/auth/password.go` |
 | `github.com/boombuler/barcode` (v1.2) | Encoders for QR (`barcode/qr`) and Code 128 (`barcode/code128`) | One library for both codes of a label, pure Go, still released (v1.2.0 in December 2026). It was chosen over `skip2/go-qrcode`, which only does QR and has had no release since 2020 | `internal/labels/codes.go` (`QRMatrix` with error correction Q, `Code128Matrix`). The renderer reads each code as a grid of modules and draws it as vector rectangles |
 | `github.com/go-pdf/fpdf` (v0.9) | PDF writer | Pure Go, no font files needed: its built-in Helvetica and Courier cover Spanish through the Windows-1252 translator. It has had no new release since 2023 but is stable; it sits behind the `Renderer` interface, so switching it touches one file | `internal/labels/pdf.go` (pages, text, the rectangles of the codes) |
+| `github.com/coder/websocket` (v1.8.15) | WebSocket server (and client, for the tests) | Small, maintained, context-based API that fits `net/http` (`Accept` takes the normal `ResponseWriter`), checks the browser's `Origin` for us and answers pings and close frames by itself. Chosen over `gorilla/websocket`, which works but needs more hand-written code for the same thing (a read loop for pongs, a mutex for concurrent writes). Pinned to v1.8.15 because v1.8.16 and later require Go 1.26, and the module stays on Go 1.25 | `internal/realtime/handler.go` (`Accept` with `OriginPatterns`, `CloseRead`, `Ping`, `Write`, close codes). Tests: `tests/integration/realtime/` (`Dial`, `CloseStatus`) |
 
 ### Tools (not imported by the code)
 
@@ -60,6 +61,7 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | `BarcodeDetector` | Reads codes from the camera's video, where the browser has it | `features/scanner/detector.ts` |
 | `URL.createObjectURL` | A temporary address for the labels PDF in memory, so a link can open it | `features/labels/useObjectUrl.ts` |
 | `localStorage` | Remembers where to go after a scan (`trazo.scan.target`) | `features/scanner/scanTarget.ts` |
+| `WebSocket` | A connection that stays open, so the server can send events | `features/live/useLiveUpdates.ts` (live stock). Tests replace it with a fake class in `features/live/useLiveUpdates.test.tsx` |
 
 ### Build and test tools
 
@@ -74,12 +76,39 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | **@testing-library/user-event** | Simulates real typing, clicks and keys | The movements form is meant for a scanner and a keyboard, so the tests type the code and press Enter | `features/movements/*.test.tsx`, `features/products/ProductsPage.test.tsx` |
 | **@testing-library/jest-dom** | Extra matchers: `toBeInTheDocument`, `toHaveValue`, `toHaveFocus`… | Readable assertions | Loaded once in `src/test/setup.ts` |
 
+## Live stock (WebSockets)
+
+When a movement or a transfer is committed, every open screen of the same organization refreshes that product's stock and the history, without reloading.
+
+```
+POST /movements -> movements.Service -> (commit) -> realtime.Hub.Publish -> GET /ws sockets of that org -> useLiveUpdates -> TanStack Query refetch
+```
+
+| Piece | Where | What it does |
+|-------|-------|--------------|
+| `Broadcaster` interface, `Event` | `api/internal/realtime/event.go` | What a module needs to announce something. An event has an `OrgID`, a `Type` (`"stock.changed"`), optional `SiteIDs` (only those sites' users and the admins get it) and `Data`. Future events (stock alerts, v3 comments) use the same interface |
+| `Hub` | `api/internal/realtime/hub.go` | In-process `Broadcaster`: connections grouped by organization in a `map` behind a `sync.RWMutex`, one buffered channel per connection. `Publish` never waits: a connection whose buffer is full is disconnected (it reconnects and refetches, which is better than silently missing one event). `Close` runs on server shutdown (`http.Server.RegisterOnShutdown`) |
+| `GET /ws` | `api/internal/realtime/handler.go` | Needs a real session (the cookie, checked by the auth middleware) and an allowed `Origin` (the host of `TRAZO_APP_URL`), against cross-site WebSocket hijacking. Clears the server's read and write timeouts for that connection (`http.ResponseController`), pings every 25 s, closes after 30 min so the session is checked again on reconnect, and closes if the browser sends data (it only listens) |
+| `stock.changed` | `api/internal/movements/events.go`, published from `service.go` | `{"product_id", "type", "levels": [{"site_id", "quantity"}]}`. Only after the commit, never for a replayed idempotency key or a failed movement. Goes to the whole organization, because `GET /products/{id}` already shows every site's stock to every role. The request's cancellation is ignored (`context.WithoutCancel`), so a person closing the page right after recording does not lose the event for everyone else |
+| `useLiveUpdates`, `LiveStatus` | `web/src/features/live/` | One socket for the signed-in app (mounted in `components/Layout.tsx`). Groups the events of 300 ms and invalidates `['products','detail',id]` and `['movements']`; it does not write the event's numbers into the cache, because two movements can arrive out of order and a refetch always ends with what the database has. Reconnects with exponential backoff and jitter (1 s to 30 s), at once on the browser's `online` event, and after a reconnect invalidates `['products']` and `['movements']` to catch what was missed. `LiveStatus` is a plain "Live / Reconnecting…" sign |
+| Vite proxy | `web/vite.config.ts` (`ws: true`) | Forwards `/api/ws` to the API in development, so the cookie goes with it |
+
+### Realtime across several API copies (next step)
+
+The `Hub` only knows the sockets connected to its own process. With two or more copies of the API (Kubernetes replicas), a movement recorded on copy A would not reach the screens connected to copy B. The plan, without changing the modules that publish:
+
+1. A `PostgresBroadcaster` that implements `Broadcaster` with `NOTIFY trazo_events, '<json>'` (payloads stay small, under Postgres' 8000-byte limit).
+2. Each copy keeps one connection doing `LISTEN trazo_events` (`pgx.Conn.WaitForNotification`) and hands what arrives to its local `Hub.Publish`.
+3. Bonus: a `NOTIFY` sent inside the movement's transaction is delivered only if it commits, so "never before commit" would be guaranteed by Postgres itself.
+
+Redis Pub/Sub is the alternative if Trazo ever needs more than one database or a lot more traffic; for now Postgres avoids running another service.
+
 ## Where the tests live
 
 | Kind | Where | Runs with | Needs |
 |------|-------|-----------|-------|
 | Go unit tests | Next to the code they test, in the same package: `internal/<module>/*_test.go` (for example `service_test.go` next to `service.go`). This is the Go convention, and it lets them reach the package's internals | `go test ./internal/...` | Nothing |
-| Go integration tests | `api/tests/integration/<module>/`, one package per module (`auth`, `categories`, `labels`, `movements`, `products`, `sites`), split by topic (for example `movements/idempotency_test.go`, `concurrency_test.go`, `transfers_test.go`). They test from outside, through the HTTP routes and the exported API of each module. Shared setup (database, clean-up, test server, JSON requests) is in `tests/integration/testutil/` | `go test ./tests/integration/...` | Postgres with the migrations applied and `TRAZO_TEST_DATABASE_URL`; without it they are skipped |
+| Go integration tests | `api/tests/integration/<module>/`, one package per module (`auth`, `categories`, `labels`, `movements`, `products`, `realtime`, `sites`), split by topic (for example `movements/idempotency_test.go`, `concurrency_test.go`, `transfers_test.go`). They test from outside, through the HTTP routes and the exported API of each module. Shared setup (database, clean-up, test server, JSON requests) is in `tests/integration/testutil/` | `go test ./tests/integration/...` | Postgres with the migrations applied and `TRAZO_TEST_DATABASE_URL`; without it they are skipped |
 | Vitest component and unit tests | Next to each screen or module in `web/src/`, as `*.test.ts(x)` | `npm test` in `web/` | Nothing (fake API) |
 | End-to-end tests (browser) | `web/e2e/` when they are added (Playwright is not installed yet) | — | — |
 
