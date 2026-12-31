@@ -1,18 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { type FormEvent } from 'react'
 import { Select } from '@/components/ui/Select'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { findByCode, PAGE_SIZE, useProducts, type ProductListItem } from '@/features/products/api'
 import { useProductFilters } from '@/features/products/hooks/useProductFilters'
+import { useSearchBox } from '@/features/products/hooks/useSearchBox'
 import { useCategories } from '@/features/categories/api'
 import { useMovementPanel } from '@/features/movements/components/MovementPanel'
-import { useCurrentSite } from '@/features/sites/currentSite'
+import { useCurrentSite, useOnSiteChange } from '@/features/sites/currentSite'
 import { PlusIcon, SearchIcon } from '@/components/ui/Icons'
 import { ErrorWithRetry, Loading } from '@/components/ui/Status'
 import { isApiError } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
 import { formatNumber } from '@/lib/format'
-import { useDebounce } from '@/hooks/useDebounce'
 import { cx, ui } from '@/lib/ui'
 
 // /products: the inventory list with its filters.
@@ -29,15 +29,8 @@ export function ProductsPage() {
   const categories = useCategories()
   const panel = useMovementPanel()
 
-  // What is typed in the search box. It goes to the URL with a small delay.
-  const [text, setText] = useState(filters.q)
-  const delayedText = useDebounce(text.trim(), 300)
-  const [notice, setNotice] = useState('')
-
-  useEffect(() => {
-    if (delayedText !== filters.q) filters.setQ(delayedText)
-    // It only depends on what is typed: q is read as it is in this render.
-  }, [delayedText])
+  const { text, setText, notice, setNotice } = useSearchBox(filters.q, filters.setQ)
+  useOnSiteChange(filters.resetPage)
 
   const query = useProducts(filters.q, filters.page, {
     siteId: current.siteId ?? undefined,

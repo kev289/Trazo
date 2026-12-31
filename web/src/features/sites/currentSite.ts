@@ -6,7 +6,7 @@
 //   - An operator always works at their own site: the saved choice is ignored.
 // A saved site that no longer exists (deleted or deactivated) falls back to
 // "all sites" instead of showing an empty screen.
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useSession } from '@/features/auth/api'
 import { useSites, type Site } from './api'
 
@@ -91,4 +91,21 @@ export function useCurrentSite(): CurrentSite {
     ready: profile !== undefined && !sitesQuery.isPending,
     setSite: saveSite,
   }
+}
+
+// useOnSiteChange calls onChange when another site is chosen, here or in
+// another tab. Loading the session or the sites is not a change.
+export function useOnSiteChange(onChange: () => void) {
+  const latest = useRef(onChange)
+  latest.current = onChange
+
+  useEffect(() => {
+    let last = savedSite()
+    return subscribe(() => {
+      const now = savedSite()
+      if (now === last) return
+      last = now
+      latest.current()
+    })
+  }, [])
 }

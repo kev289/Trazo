@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { saveSite } from '@/features/sites/currentSite'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { MovementHistory } from '@/features/movements/components/MovementHistory'
@@ -101,4 +102,26 @@ describe('MovementHistory', () => {
     const last = calls.filter((c) => c.path === '/movements').at(-1)!.url
     expect(last.searchParams.get('to')).toBeNull()
   })
+
+  it('goes back to page 1 when the site changes in the top bar', async () => {
+    const { calls } = mockApi({
+      'GET /me': () => ({ body: profile('admin') }),
+      'GET /sites': () => ({ body: { sites } }),
+      'GET /movements': () => ({ body: { movements: [row], page: 1, limit: 20, has_more: true } }),
+    })
+    const row = {
+      id: 'm1', product_id: screw.id, product_sku: screw.sku, product_name: screw.name, product_unit: 'und',
+      site_id: SITE_A, site_name: 'Bodega central', user_id: 'u1', user_name: 'Marta', type: 'in', quantity: 1,
+      note: null, transfer_id: null, counterpart_site_name: null, created_at: '2026-12-31T10:00:00Z',
+    }
+    renderWithProviders(<MovementHistory />)
+    const last = () => calls.filter((c) => c.path === '/movements').at(-1)!.url.searchParams
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    await waitFor(() => expect(last().get('page')).toBe('2'))
+
+    act(() => saveSite(SITE_B)) // what the top bar's selector does
+    await waitFor(() => expect([last().get('site_id'), last().get('page')]).toEqual([SITE_B, '1']))
+  })
 })
+

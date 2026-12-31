@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { dayRange, useHistory, type HistoryItem } from '@/features/movements/api'
 import { signed } from './MovementForm'
 import { useSession } from '@/features/auth/api'
-import { useCurrentSite } from '@/features/sites/currentSite'
+import { useCurrentSite, useOnSiteChange } from '@/features/sites/currentSite'
 import { ErrorWithRetry, Loading } from '@/components/ui/Status'
 import { currentLanguage } from '@/i18n'
 import { cx, ui } from '@/lib/ui'
@@ -28,6 +28,7 @@ export function MovementHistory({ productId }: { productId?: string }) {
   const [fromDay, setFromDay] = useState('')
   const [toDay, setToDay] = useState('')
   const [page, setPage] = useState(1)
+  useOnSiteChange(() => setPage(1))
 
   // Days come from <input type="date"> as YYYY-MM-DD.
   const range = dayRange(fromDay, toDay)
@@ -56,7 +57,7 @@ export function MovementHistory({ productId }: { productId?: string }) {
             <Select
               id="history-site"
               value={siteId}
-              onChange={change(setSiteId)}
+              onChange={setSiteId}
               options={[
                 { value: '', label: t('movements.history.allSites') },
                 ...current.sites.map((s) => ({ value: s.id, label: s.name })),
