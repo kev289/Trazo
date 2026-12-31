@@ -38,7 +38,7 @@ Core decisions:
 
 - **Movements are the source of truth.** Stock is updated in the same transaction that records the movement, so they never drift apart.
 - **Multi-tenant with `org_id`** on the tables, to serve several organizations from the same database.
-- **Alerts worker**: a goroutine with a `ticker` periodically checks the minimum stock.
+- **Alerts worker**: a goroutine that checks a product as soon as its stock changes (Postgres `LISTEN`/`NOTIFY`), plus a periodic sweep as a safety net.
 - **Hybrid search**: first `pg_trgm` for typos and references; later embeddings with `pgvector` and a local model to search by meaning.
 - **Everything in English, the UI in two languages.** Code, database, docs and commits are in English. The app's texts go through i18n, with Spanish (default) and English.
 
@@ -54,7 +54,7 @@ trazo/
 │   │   ├── categories/           # categories and their attribute templates
 │   │   ├── sites/                # sites: add, rename, deactivate
 │   │   ├── labels/               # labels PDF: QR + Code 128 + text
-│   │   ├── alerts/worker.go      # minimum stock check
+│   │   ├── alerts/               # minimum stock alerts: worker, listener and routes
 │   │   ├── auth/                 # sign-up, login, sessions and middleware
 │   │   ├── users/                # user management (admin only)
 │   │   └── platform/             # config, db, httpjson, middleware
@@ -69,7 +69,7 @@ trazo/
 │       ├── i18n/                 # i18n setup and the es / en texts
 │       ├── lib/                  # HTTP client, error messages, number format
 │       ├── components/           # Dock, Logo, Layout, Field, LanguageSwitcher, loading and error states
-│       ├── features/             # auth, products, categories, movements, sites, settings, scanner
+│       ├── features/             # auth, products, categories, movements, sites, settings, scanner, alerts
 │       ├── test/                 # Vitest setup and helpers (fake API)
 │       └── styles.css            # palette and styles
 └── docker-compose.yml            # Postgres with pg_trgm and pgvector
@@ -143,7 +143,7 @@ curl -b cookies.txt localhost:8080/me
 
 ## Movements
 
-Movements are the source of truth: the stock in `stock_levels` only changes inside the same transaction that records a movement.
+Movements are the source of truth: the quantity in `stock_levels` only changes inside the same transaction that records a movement.
 
 - `POST /movements` records a stock in (`in`), a stock out (`out`) or an adjustment (`adjustment`, admin only, with a note). For `in` and `out` the quantity is how many, always positive; the API stores outs as negative.
 - `POST /transfers` moves stock from one site to another: two rows (out at the origin, in at the destination) in one transaction, sharing a `transfer_id`.
@@ -166,6 +166,23 @@ curl -b cookies.txt -X POST localhost:8080/movements \
 - `POST /sites`, `PUT /sites/{id}`, `POST /sites/{id}/deactivate` and `/activate` are admin only. A site can be deactivated only when it is not the last active one, has no active users and has no stock. An inactive site takes no movements or new users (`409 site_inactive`), and `GET /sites` leaves it out unless `?include_inactive=true`.
 - In the app they live in Settings (admin): Settings › Categories and Settings › Sites. The product form asks for the attributes of the chosen category.
 - Lists and search use natural order: "Screw M6" comes before "Screw M10". A search ranks an exact SKU or barcode first, then products where the text is a whole token ("M6" in "Screw M6x20", but not in "Screw M60").
+
+## Minimum stock alerts
+
+A product is **low** at a site when the site is active, it has a minimum above 0 and the stock is **at or below** that minimum. The minimum that applies is the site's own one, or else the product's `min_stock` (a minimum of 0 means "no minimum").
+
+- `PUT /products/{id}/sites/{site_id}/min-stock` with `{"min_stock": 4}` gives a site its own minimum, and `{"min_stock": null}` takes it away (admin only). It answers the product's detail, where each stock level has `site_min_stock` (the site's own, or `null`) and `min_stock` (the one that applies). In the app it is on the product's page.
+- `GET /alerts` lists the active alerts (the unacknowledged ones first) with `active` and `unacknowledged` counts. An admin sees every site and can add `?site_id=`; an operator sees their own site.
+- `POST /alerts/{id}/acknowledge` marks an alert as seen ("I am on it"). It stays active, and gets `409 alert_resolved` once it has closed.
+- **Nobody closes an alert by hand.** When the stock goes back above the minimum, the worker resolves it. If it drops again, that is a new alert.
+
+How it works (`api/internal/alerts`):
+
+1. Triggers on `stock_levels`, `products.min_stock` and `sites.active` (migration `0006`) send a `pg_notify` on the channel `stock_changed`. Postgres delivers it only when the transaction commits, so a rolled-back movement wakes nobody.
+2. The **listener** keeps one connection with `LISTEN stock_changed` and passes each notification to the **worker**, which gathers them for 100 ms and checks each product + site once.
+3. Each check locks the stock row and opens, refreshes or resolves the alert in one transaction. A partial unique index allows one active alert per product + site, so parallel movements or two copies of the API never duplicate one.
+4. A **sweep** at startup and every 5 minutes fixes anything a notification did not reach (for example, while the API was down).
+5. Every change goes to an `alerts.Notifier` (today `NopNotifier`, because the app polls `GET /alerts` every 30 seconds). The WebSocket hub can implement it to push alerts live.
 
 ## Labels and scanning
 
@@ -192,7 +209,7 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen and the frontend (sign-in, sign-up, products, movements, labels, scan, categories, sites and settings) in Spanish and English. Next up: minimum stock alerts and WebSockets.
+Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen, minimum stock alerts (per site, with a background worker) and the frontend (sign-in, sign-up, products, movements, labels, scan, alerts, categories, sites and settings) in Spanish and English. Next up: WebSockets.
 
 ## License
 
