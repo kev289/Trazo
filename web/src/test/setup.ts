@@ -11,4 +11,5 @@ afterEach(() => {
   cleanup() // unmounts what the test rendered
   vi.unstubAllGlobals() // puts back the real fetch
   vi.restoreAllMocks()
+  localStorage.removeItem('trazo.site') // the site chosen in the site selector
 })

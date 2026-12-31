@@ -4,10 +4,13 @@ import { useRecordMovement, useTransfer, type MovementType } from './api'
 import { useSession } from '../auth/api'
 import { findByCode, useProduct } from '../products/api'
 import { useSites } from '../sites/api'
+import { useCurrentSite } from '../sites/currentSite'
+import { MinusIcon, PlusIcon } from '../../components/Icons'
 import { ApiError, isApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import { formatNumber } from '../../lib/format'
 import { newIdempotencyKey } from '../../lib/idempotency'
+import { cx, ui } from '../../lib/ui'
 
 // The form to record a movement.
 //
@@ -18,26 +21,39 @@ import { newIdempotencyKey } from '../../lib/idempotency'
 //   3. The person types the quantity and presses Enter: the movement is saved
 //      and focus goes back to the code field for the next one.
 // The movement type is a group of radio buttons, so the arrow keys change it.
+//
+// It is drawn in two places: inside the side panel (variant "panel", opened
+// from any screen with useMovementPanel) and, for tests and older links, as a
+// card. In the panel, onSaved receives the confirmation and the panel closes.
 
 type Props = {
   // When the form opens from a product's page, that product is already chosen.
   initialProductId?: string
+  // The type chosen when it opens (the kiosk's Entry and Exit buttons).
+  initialType?: MovementType
+  // Called with the confirmation text after a movement is saved. Without it,
+  // the form shows the confirmation itself and stays open for the next one.
+  onSaved?: (text: string) => void
+  variant?: 'card' | 'panel'
 }
 
 type Notice = { kind: 'ok' | 'error'; text: string }
 
-export function MovementForm({ initialProductId = '' }: Props) {
+export function MovementForm({ initialProductId = '', initialType = 'out', onSaved, variant = 'card' }: Props) {
   const { t } = useTranslation()
   const session = useSession()
   const sites = useSites()
   const record = useRecordMovement()
   const transfer = useTransfer()
+  const current = useCurrentSite()
 
   const profile = session.data
   const isAdmin = profile?.user.role === 'admin'
-  const ownSiteId = profile?.user.site_id ?? ''
+  // The movement goes to the current site by default: the operator's own
+  // site, or the one an admin picked in the site selector.
+  const ownSiteId = current.siteId ?? profile?.user.site_id ?? ''
 
-  const [type, setType] = useState<MovementType>('out')
+  const [type, setType] = useState<MovementType>(initialType)
   const [code, setCode] = useState('')
   const [productId, setProductId] = useState(initialProductId)
   const [quantity, setQuantity] = useState('')
@@ -59,6 +75,12 @@ export function MovementForm({ initialProductId = '' }: Props) {
     if (!siteId && ownSiteId) setSiteId(ownSiteId)
   }, [ownSiteId])
 
+  // In the panel with a product already chosen, the quantity is the first
+  // thing to type.
+  useEffect(() => {
+    if (variant === 'panel' && initialProductId) quantityInput.current?.focus()
+  }, [])
+
   const product = useProduct(productId)
 
   // The idempotency key. A new one is made whenever the movement changes, and
@@ -73,6 +95,7 @@ export function MovementForm({ initialProductId = '' }: Props) {
   const operatorSite = !isAdmin
   const stockHere = product.data?.stock_levels.find((level) => level.site_id === siteId)?.quantity ?? 0
   const saving = record.isPending || transfer.isPending
+  const after = stockAfter(type, stockHere, quantity)
 
   // Enter in the code field: find the product by its exact SKU or barcode.
   async function lookUp(e: KeyboardEvent<HTMLInputElement>) {
@@ -165,6 +188,10 @@ export function MovementForm({ initialProductId = '' }: Props) {
         if (res.replayed) text += ' ' + t('movements.form.replayed')
       }
 
+      if (onSaved) {
+        onSaved(text)
+        return
+      }
       setNotice({ kind: 'ok', text })
       setQuantity('')
       setNote('')
@@ -214,13 +241,18 @@ export function MovementForm({ initialProductId = '' }: Props) {
   const types: MovementType[] = isAdmin ? ['out', 'in', 'transfer', 'adjustment'] : ['out', 'in', 'transfer']
 
   return (
-    <form className="card movement-form" onSubmit={onSubmit} noValidate aria-label={t('movements.form.title')}>
-      <h2>{t('movements.form.title')}</h2>
+    <form
+      className={variant === 'panel' ? 'flex flex-1 flex-col' : cx(ui.card, 'max-w-[820px] [&>h2]:mb-3')}
+      onSubmit={onSubmit}
+      noValidate
+      aria-label={t('movements.form.title')}
+    >
+      {variant === 'card' && <h2>{t('movements.form.title')}</h2>}
 
-      <fieldset className="segmented">
+      <fieldset className={ui.segmented}>
         <legend className="sr-only">{t('movements.form.type')}</legend>
         {types.map((option) => (
-          <label key={option} className="segmented__option">
+          <label key={option} className={ui.segmentedOption}>
             <input
               type="radio"
               name="type"
@@ -237,7 +269,7 @@ export function MovementForm({ initialProductId = '' }: Props) {
       </fieldset>
 
       {!initialProductId && (
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="movement-code">{t('movements.form.code')}</label>
           <input
             id="movement-code"
@@ -254,15 +286,15 @@ export function MovementForm({ initialProductId = '' }: Props) {
             aria-invalid={errors.product ? true : undefined}
             aria-describedby="movement-code-message"
           />
-          <p id="movement-code-message" className={errors.product ? 'field__error' : 'field__hint'}>
+          <p id="movement-code-message" className={errors.product ? ui.fieldError : ui.fieldHint}>
             {errors.product ?? (looking ? t('common.loading') : t('movements.form.codeHint'))}
           </p>
         </div>
       )}
 
       {productId && product.data && (
-        <p className="movement-form__product" aria-live="polite">
-          <span className="mono text-muted">{product.data.sku}</span> <strong>{product.data.name}</strong>
+        <p className="-mt-1 mb-4" aria-live="polite">
+          <span className="font-mono text-muted">{product.data.sku}</span> <strong>{product.data.name}</strong>
           {siteId && (
             <span className="text-muted">
               {' · '}
@@ -272,27 +304,45 @@ export function MovementForm({ initialProductId = '' }: Props) {
         </p>
       )}
 
-      <div className="form__row">
-        <div className="field">
+      <div className={ui.formRow}>
+        <div className={ui.field}>
           <label htmlFor="movement-quantity">
             {type === 'adjustment' ? t('movements.form.adjustmentQuantity') : t('movements.form.quantity')}
           </label>
-          <input
-            id="movement-quantity"
-            ref={quantityInput}
-            inputMode="decimal"
-            autoComplete="off"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            aria-invalid={errors.quantity ? true : undefined}
-            aria-describedby="movement-quantity-message"
-          />
-          <p id="movement-quantity-message" className={errors.quantity ? 'field__error' : 'field__hint'}>
+          <div className="grid grid-cols-[52px_minmax(0,1fr)_52px] gap-2 [&>input]:text-center [&>input]:font-display [&>input]:text-lg [&>input]:font-semibold [&>input]:tabular-nums">
+            <button
+              type="button"
+              className="grid place-items-center rounded-md border border-line-strong bg-surface text-fg hover:bg-hover [&_svg]:size-5"
+              aria-label={t('movements.form.minusOne')}
+              onClick={() => setQuantity(step(quantity, -1, type))}
+            >
+              <MinusIcon />
+            </button>
+            <input
+              id="movement-quantity"
+              ref={quantityInput}
+              inputMode="decimal"
+              autoComplete="off"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              aria-invalid={errors.quantity ? true : undefined}
+              aria-describedby="movement-quantity-message"
+            />
+            <button
+              type="button"
+              className="grid place-items-center rounded-md border border-line-strong bg-surface text-fg hover:bg-hover [&_svg]:size-5"
+              aria-label={t('movements.form.plusOne')}
+              onClick={() => setQuantity(step(quantity, 1, type))}
+            >
+              <PlusIcon />
+            </button>
+          </div>
+          <p id="movement-quantity-message" className={errors.quantity ? ui.fieldError : ui.fieldHint}>
             {errors.quantity ?? (type === 'adjustment' ? t('movements.form.adjustmentHint') : product.data?.unit ?? '')}
           </p>
         </div>
 
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="movement-site">{type === 'transfer' ? t('movements.form.fromSite') : t('movements.form.site')}</label>
           {operatorSite ? (
             // An operator always works at their own site: it is shown, not chosen.
@@ -312,11 +362,11 @@ export function MovementForm({ initialProductId = '' }: Props) {
               ))}
             </select>
           )}
-          {errors.site && <p className="field__error">{errors.site}</p>}
+          {errors.site && <p className={ui.fieldError}>{errors.site}</p>}
         </div>
 
         {type === 'transfer' && (
-          <div className="field">
+          <div className={ui.field}>
             <label htmlFor="movement-to-site">{t('movements.form.toSite')}</label>
             <select
               id="movement-to-site"
@@ -333,12 +383,12 @@ export function MovementForm({ initialProductId = '' }: Props) {
                   </option>
                 ))}
             </select>
-            {errors.toSite && <p className="field__error">{errors.toSite}</p>}
+            {errors.toSite && <p className={ui.fieldError}>{errors.toSite}</p>}
           </div>
         )}
       </div>
 
-      <div className="field">
+      <div className={ui.field}>
         <label htmlFor="movement-note">
           {t('movements.form.note')}
           {type !== 'adjustment' && <span className="text-muted"> ({t('movements.form.optional')})</span>}
@@ -352,22 +402,52 @@ export function MovementForm({ initialProductId = '' }: Props) {
           onChange={(e) => setNote(e.target.value)}
           aria-invalid={errors.note ? true : undefined}
         />
-        {errors.note && <p className="field__error">{errors.note}</p>}
+        {errors.note && <p className={ui.fieldError}>{errors.note}</p>}
       </div>
 
       {notice && (
-        <p className={notice.kind === 'ok' ? 'notice notice--ok' : 'notice notice--error'} role="status">
+        <p className={ui.notice(notice.kind === 'ok' ? 'ok' : 'error')} role="status">
           {notice.text}
         </p>
       )}
 
-      <div className="form__actions">
-        <button type="submit" className="btn btn--primary" disabled={saving}>
+      {productId && product.data && siteId && after !== null && (
+        <p className="mb-4 flex items-baseline justify-between gap-3 border-t border-line pt-4 [&_b]:font-display [&_b]:text-xl [&_b]:tabular-nums">
+          <span>{t('movements.form.after')}</span>
+          <b>
+            {formatNumber(after)} {product.data.unit}
+          </b>
+        </p>
+      )}
+
+      <div className={ui.formActions}>
+        <button type="submit" className={ui.button('primary')} disabled={saving}>
           {saving ? t('movements.form.saving') : t('movements.form.submit', { type: t(`movements.types.${type}`) })}
         </button>
       </div>
     </form>
   )
+}
+
+// stockAfter is what will be left at the origin site after the movement, or
+// null while the quantity is not a number yet.
+export function stockAfter(type: MovementType, stock: number, quantity: string): number | null {
+  const text = quantity.trim().replace(',', '.')
+  if (!text) return null
+  const n = Number(text)
+  if (Number.isNaN(n)) return null
+  if (type === 'in') return stock + n
+  if (type === 'adjustment') return stock + n
+  return stock - n // out and transfer take from the origin
+}
+
+// step adds or takes one from the quantity typed. Only an adjustment can go
+// below 1 (it carries its sign).
+export function step(quantity: string, by: 1 | -1, type: MovementType): string {
+  const n = Number(quantity.trim().replace(',', '.')) || 0
+  const next = n + by
+  if (type !== 'adjustment' && next < 1) return '1'
+  return String(next)
 }
 
 // signed shows +5 or -3, in the number format of the active language.

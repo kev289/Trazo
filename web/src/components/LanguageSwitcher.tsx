@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LANGUAGES, currentLanguage, setLanguage, type Language } from '../i18n'
+import { cx, ui } from '../lib/ui'
 
 // LanguageSwitcher lets the person pick the app's language. It shows on the
 // sign-in screens and in Settings.
@@ -11,13 +12,13 @@ export function LanguageSwitcher({ className }: { className?: string }) {
   const active = currentLanguage()
 
   return (
-    <div className={['language', className].filter(Boolean).join(' ')} role="group" aria-label={t('language.label')}>
+    <div className={cx('flex gap-2', className)} role="group" aria-label={t('language.label')}>
       {LANGUAGES.map((lng: Language) => (
         <button
           key={lng}
           type="button"
           lang={lng}
-          className="language__option"
+          className={ui.chip}
           aria-pressed={lng === active}
           onClick={() => setLanguage(lng)}
         >

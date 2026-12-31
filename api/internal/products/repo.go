@@ -63,20 +63,101 @@ func (r *Repo) GetByCode(ctx context.Context, orgID uuid.UUID, code string) (Pro
 	return toProduct(row), nil
 }
 
-func (r *Repo) List(ctx context.Context, orgID uuid.UUID, limit, offset int32) ([]Product, error) {
-	rows, err := r.q.ListProducts(ctx, sqlcdb.ListProductsParams{OrgID: orgID, RowLimit: limit, RowOffset: offset})
+func (r *Repo) List(ctx context.Context, orgID uuid.UUID, f ListFilter, limit, offset int32) ([]ListItem, error) {
+	rows, err := r.q.ListProducts(ctx, sqlcdb.ListProductsParams{
+		OrgID:      orgID,
+		SiteID:     f.SiteID,
+		CategoryID: f.CategoryID,
+		StockState: optionalText(f.StockState),
+		RowLimit:   limit,
+		RowOffset:  offset,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return toProducts(rows), nil
+	items := make([]ListItem, 0, len(rows))
+	for _, row := range rows {
+		// The row has the same columns as a product plus two more, so it
+		// converts to sqlcdb.Product after dropping them.
+		items = append(items, listItem(sqlcdb.Product{
+			ID: row.ID, OrgID: row.OrgID, CategoryID: row.CategoryID, Sku: row.Sku, Name: row.Name,
+			Unit: row.Unit, Attributes: row.Attributes, MinStock: row.MinStock, Supplier: row.Supplier,
+			Barcode: row.Barcode, CreatedAt: row.CreatedAt,
+		}, row.Stock, row.StockState))
+	}
+	return items, nil
 }
 
-func (r *Repo) Search(ctx context.Context, orgID uuid.UUID, q string, limit, offset int32) ([]Product, error) {
-	rows, err := r.q.SearchProducts(ctx, sqlcdb.SearchProductsParams{OrgID: orgID, Q: q, RowLimit: limit, RowOffset: offset})
+func (r *Repo) Search(ctx context.Context, orgID uuid.UUID, f ListFilter, limit, offset int32) ([]ListItem, error) {
+	rows, err := r.q.SearchProducts(ctx, sqlcdb.SearchProductsParams{
+		OrgID:      orgID,
+		Q:          f.Q,
+		SiteID:     f.SiteID,
+		CategoryID: f.CategoryID,
+		StockState: optionalText(f.StockState),
+		RowLimit:   limit,
+		RowOffset:  offset,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return toProducts(rows), nil
+	items := make([]ListItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, listItem(sqlcdb.Product{
+			ID: row.ID, OrgID: row.OrgID, CategoryID: row.CategoryID, Sku: row.Sku, Name: row.Name,
+			Unit: row.Unit, Attributes: row.Attributes, MinStock: row.MinStock, Supplier: row.Supplier,
+			Barcode: row.Barcode, CreatedAt: row.CreatedAt,
+		}, row.Stock, row.StockState))
+	}
+	return items, nil
+}
+
+// FillStockBySite adds to each item its stock at every active site, with one
+// query for the whole page.
+func (r *Repo) FillStockBySite(ctx context.Context, orgID uuid.UUID, items []ListItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	index := make(map[uuid.UUID]int, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+		index[item.ID] = i
+	}
+	rows, err := r.q.ProductsStockBySite(ctx, sqlcdb.ProductsStockBySiteParams{OrgID: orgID, ProductIds: ids})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		i := index[row.ProductID]
+		items[i].StockBySite = append(items[i].StockBySite, SiteStock{
+			SiteID: row.SiteID, SiteName: row.SiteName, Quantity: row.Quantity,
+		})
+	}
+	return nil
+}
+
+// CheckSite returns ErrSiteNotFound if the site is not one of the
+// organization's. An inactive site is fine: its stock just counts as none.
+func (r *Repo) CheckSite(ctx context.Context, orgID, siteID uuid.UUID) error {
+	_, err := r.q.SiteActive(ctx, sqlcdb.SiteActiveParams{OrgID: orgID, ID: siteID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSiteNotFound
+	}
+	return err
+}
+
+func listItem(row sqlcdb.Product, stock float64, state string) ListItem {
+	// An empty slice and not nil, so the JSON is [] and not null.
+	return ListItem{Product: toProduct(row), Stock: stock, StockState: state, StockBySite: []SiteStock{}}
+}
+
+// optionalText turns "" into nil (a NULL parameter: "no filter").
+func optionalText(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func (r *Repo) Update(ctx context.Context, orgID, id uuid.UUID, in ProductInput) (Product, error) {
@@ -218,12 +299,4 @@ func toProduct(row sqlcdb.Product) Product {
 		Barcode:    row.Barcode,
 		CreatedAt:  row.CreatedAt,
 	}
-}
-
-func toProducts(rows []sqlcdb.Product) []Product {
-	products := make([]Product, 0, len(rows))
-	for _, row := range rows {
-		products = append(products, toProduct(row))
-	}
-	return products
 }

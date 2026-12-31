@@ -7,6 +7,7 @@ import { useProduct, useProducts, type Product } from '../products/api'
 import { useSites } from '../sites/api'
 import { errorMessage } from '../../lib/errors'
 import { useDebounce } from '../../lib/useDebounce'
+import { cx, ui } from '../../lib/ui'
 
 // /labels: choose what to print and get the PDF.
 //   - By products: search and tick them. /labels?product=<id> starts with
@@ -66,16 +67,16 @@ export function LabelsPage() {
 
   return (
     <>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{t('labels.title')}</h1>
       </header>
 
-      <form className="stack" onSubmit={onSubmit} noValidate aria-label={t('labels.title')}>
-        <section className="card">
-          <fieldset className="segmented">
+      <form className={ui.stack} onSubmit={onSubmit} noValidate aria-label={t('labels.title')}>
+        <section className={ui.card}>
+          <fieldset className={ui.segmented}>
             <legend className="sr-only">{t('labels.mode')}</legend>
             {(['products', 'site'] as Mode[]).map((option) => (
-              <label key={option} className="segmented__option">
+              <label key={option} className={ui.segmentedOption}>
                 <input
                   type="radio"
                   name="labels-mode"
@@ -101,10 +102,10 @@ export function LabelsPage() {
             />}
         </section>
 
-        <section className="card form">
+        <section className={cx(ui.card, ui.form)}>
           <h2>{t('labels.sheet')}</h2>
-          <div className="form__row">
-            <div className="field">
+          <div className={ui.formRow}>
+            <div className={ui.field}>
               <label htmlFor="labels-layout">{t('labels.layout')}</label>
               <select
                 id="labels-layout"
@@ -121,7 +122,7 @@ export function LabelsPage() {
                 ))}
               </select>
             </div>
-            <div className="field">
+            <div className={ui.field}>
               <label htmlFor="labels-start">{t('labels.start')}</label>
               <input
                 id="labels-start"
@@ -130,34 +131,34 @@ export function LabelsPage() {
                 onChange={(e) => setStart(e.target.value)}
                 aria-describedby="labels-start-hint"
               />
-              <p id="labels-start-hint" className="field__hint">
+              <p id="labels-start-hint" className={ui.fieldHint}>
                 {t('labels.startHint', { max: perPage })}
               </p>
             </div>
           </div>
 
           {problem && (
-            <p className="notice notice--error" role="alert">
+            <p className={ui.notice('error')} role="alert">
               {problem}
             </p>
           )}
           {generate.isError && (
-            <p className="notice notice--error" role="alert">
+            <p className={ui.notice('error')} role="alert">
               {errorMessage(generate.error)}
             </p>
           )}
 
-          <div className="form__actions">
-            <button type="submit" className="btn btn--primary" disabled={generate.isPending}>
+          <div className={ui.formActions}>
+            <button type="submit" className={ui.button('primary')} disabled={generate.isPending}>
               {generate.isPending ? t('labels.generating') : t('labels.generate')}
             </button>
             {pdfUrl && generate.data && (
-              <a href={pdfUrl} target="_blank" rel="noopener" className="btn">
+              <a href={pdfUrl} target="_blank" rel="noopener" className={ui.button()}>
                 {t('labels.open', { count: generate.data.count })}
               </a>
             )}
           </div>
-          {pdfUrl && <p className="field__hint">{t('labels.printHint')}</p>}
+          {pdfUrl && <p className={ui.fieldHint}>{t('labels.printHint')}</p>}
         </section>
       </form>
     </>
@@ -172,32 +173,32 @@ function ProductPicker({ picked, onToggle }: { picked: Picked[]; onToggle: (p: P
   const isPicked = (id: string) => picked.some((p) => p.id === id)
 
   return (
-    <div className="labels-picker">
-      <div className="field">
+    <div className="mt-4 grid gap-3">
+      <div className={ui.field}>
         <label htmlFor="labels-search">{t('labels.search')}</label>
         <input id="labels-search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
       </div>
 
-      <ul className="labels-picker__list" aria-label={t('labels.results')}>
+      <ul className="m-0 grid max-h-72 list-none gap-1 overflow-y-auto p-0" aria-label={t('labels.results')}>
         {results.data?.products.map((p) => (
           <li key={p.id}>
             <label>
               <input type="checkbox" checked={isPicked(p.id)} onChange={() => onToggle(p)} />{' '}
-              <span className="mono text-muted">{p.sku}</span> {p.name}
+              <span className="font-mono text-muted">{p.sku}</span> {p.name}
             </label>
           </li>
         ))}
       </ul>
 
-      <p className="field__hint" aria-live="polite">
+      <p className={ui.fieldHint} aria-live="polite">
         {t('labels.picked', { count: picked.length })}
       </p>
       {picked.length > 0 && (
-        <ul className="labels-picker__picked" aria-label={t('labels.pickedList')}>
+        <ul className="m-0 grid list-none gap-1 p-0 [&_li]:flex [&_li]:items-center [&_li]:gap-2" aria-label={t('labels.pickedList')}>
           {picked.map((p) => (
             <li key={p.id}>
-              <span className="mono">{p.sku}</span> {p.name}{' '}
-              <button type="button" className="btn btn--small" onClick={() => onToggle(p)} aria-label={t('labels.remove', { name: p.name })}>
+              <span className="font-mono">{p.sku}</span> {p.name}{' '}
+              <button type="button" className={ui.button('default', 'small')} onClick={() => onToggle(p)} aria-label={t('labels.remove', { name: p.name })}>
                 ×
               </button>
             </li>
@@ -212,7 +213,7 @@ function SitePicker({ value, onChange }: { value: string; onChange: (id: string)
   const { t } = useTranslation()
   const sites = useSites()
   return (
-    <div className="field">
+    <div className={ui.field}>
       <label htmlFor="labels-site">{t('labels.site')}</label>
       <select id="labels-site" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby="labels-site-hint">
         <option value="">{t('labels.chooseSite')}</option>
@@ -222,7 +223,7 @@ function SitePicker({ value, onChange }: { value: string; onChange: (id: string)
           </option>
         ))}
       </select>
-      <p id="labels-site-hint" className="field__hint">
+      <p id="labels-site-hint" className={ui.fieldHint}>
         {t('labels.siteHint')}
       </p>
     </div>

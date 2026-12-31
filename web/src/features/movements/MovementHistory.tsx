@@ -4,11 +4,14 @@ import { Link } from 'react-router'
 import { dayRange, useHistory, type HistoryItem } from './api'
 import { signed } from './MovementForm'
 import { useSession } from '../auth/api'
-import { useSites } from '../sites/api'
+import { useCurrentSite } from '../sites/currentSite'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { currentLanguage } from '../../i18n'
+import { cx, ui } from '../../lib/ui'
 
 // The history of movements, newest first, with filters by site and dates.
+// The site filter is the current site of the site selector: changing it here
+// changes it everywhere, so the screens never disagree on which site is shown.
 // With productId it shows only that product (the product's page uses it).
 
 const DATE_LOCALES = { es: 'es-CO', en: 'en-US' } as const
@@ -16,10 +19,11 @@ const DATE_LOCALES = { es: 'es-CO', en: 'en-US' } as const
 export function MovementHistory({ productId }: { productId?: string }) {
   const { t } = useTranslation()
   const session = useSession()
-  const sites = useSites()
+  const current = useCurrentSite()
   const isAdmin = session.data?.user.role === 'admin'
-
-  const [siteId, setSiteId] = useState('')
+  // An operator's history is already their site's (the API sees to it).
+  const siteId = isAdmin ? (current.siteId ?? '') : ''
+  const setSiteId = (id: string) => current.setSite(id || null)
   const [fromDay, setFromDay] = useState('')
   const [toDay, setToDay] = useState('')
   const [page, setPage] = useState(1)
@@ -40,17 +44,17 @@ export function MovementHistory({ productId }: { productId?: string }) {
   const rows = query.data?.movements ?? []
 
   return (
-    <section className="card card--table" aria-labelledby="history-title">
+    <section className={ui.cardTable} aria-labelledby="history-title">
       <h2 id="history-title">{t('movements.history.title')}</h2>
 
-      <div className="history-filters">
+      <div className="flex flex-wrap gap-x-4 px-5 pt-4 [&>div]:flex-[0_1_220px]">
         {/* An operator only sees their own site, so they get no site filter. */}
         {isAdmin && (
-          <div className="field">
+          <div className={ui.field}>
             <label htmlFor="history-site">{t('movements.history.site')}</label>
             <select id="history-site" value={siteId} onChange={(e) => change(setSiteId)(e.target.value)}>
               <option value="">{t('movements.history.allSites')}</option>
-              {sites.data?.map((s) => (
+              {current.sites.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -58,11 +62,11 @@ export function MovementHistory({ productId }: { productId?: string }) {
             </select>
           </div>
         )}
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="history-from">{t('movements.history.from')}</label>
           <input id="history-from" type="date" value={fromDay} onChange={(e) => change(setFromDay)(e.target.value)} />
         </div>
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="history-to">{t('movements.history.to')}</label>
           <input
             id="history-to"
@@ -71,7 +75,7 @@ export function MovementHistory({ productId }: { productId?: string }) {
             onChange={(e) => change(setToDay)(e.target.value)}
             aria-invalid={invalidRange ? true : undefined}
           />
-          {invalidRange && <p className="field__error">{t('fieldErrors.before_from')}</p>}
+          {invalidRange && <p className={ui.fieldError}>{t('fieldErrors.before_from')}</p>}
         </div>
       </div>
 
@@ -80,19 +84,19 @@ export function MovementHistory({ productId }: { productId?: string }) {
       ) : query.isError ? (
         <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="state">{page > 1 ? t('movements.history.noMore') : t('movements.history.empty')}</p>
+        <p className={ui.state}>{page > 1 ? t('movements.history.noMore') : t('movements.history.empty')}</p>
       ) : (
         <>
-          <table className="table">
+          <table className={ui.table}>
             <thead>
               <tr>
                 <th>{t('movements.history.date')}</th>
                 <th>{t('movements.history.type')}</th>
                 {!productId && <th>{t('movements.history.product')}</th>}
                 <th>{t('movements.history.site')}</th>
-                <th className="num">{t('movements.history.quantity')}</th>
-                <th className="hide-mobile">{t('movements.history.user')}</th>
-                <th className="hide-mobile">{t('movements.history.note')}</th>
+                <th className={ui.numHead}>{t('movements.history.quantity')}</th>
+                <th className="max-md:hidden">{t('movements.history.user')}</th>
+                <th className="max-md:hidden">{t('movements.history.note')}</th>
               </tr>
             </thead>
             <tbody>
@@ -102,14 +106,14 @@ export function MovementHistory({ productId }: { productId?: string }) {
             </tbody>
           </table>
 
-          <nav className="pagination pagination--inside" aria-label={t('movements.history.pages')}>
-            <button type="button" className="btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <nav className="mt-4 flex items-center justify-end gap-4 px-5 pb-5" aria-label={t('movements.history.pages')}>
+            <button type="button" className={ui.button()} disabled={page <= 1} onClick={() => setPage(page - 1)}>
               {t('products.previous')}
             </button>
             <span>{t('products.page', { page })}</span>
             <button
               type="button"
-              className="btn"
+              className={ui.button()}
               disabled={!query.data?.has_more}
               onClick={() => setPage(page + 1)}
             >
@@ -143,20 +147,20 @@ function Row({ m, showProduct }: { m: HistoryItem; showProduct: boolean }) {
         <time dateTime={m.created_at}>{date}</time>
       </td>
       <td>
-        <span className={`badge badge--move-${m.type}`}>{t(`movements.types.${m.type}`)}</span>
+        <span className={ui.badge(`move-${m.type}`)}>{t(`movements.types.${m.type}`)}</span>
       </td>
       {showProduct && (
         <td>
           <Link to={`/products/${m.product_id}`}>{m.product_name}</Link>{' '}
-          <span className="mono text-muted">{m.product_sku}</span>
+          <span className="font-mono text-muted">{m.product_sku}</span>
         </td>
       )}
       <td>{site}</td>
-      <td className={m.quantity < 0 ? 'num qty qty--out' : 'num qty qty--in'}>
+      <td className={cx(ui.numCell, ui.quantity, m.quantity < 0 ? 'text-fg' : 'text-accent-text')}>
         {signed(m.quantity)} {m.product_unit}
       </td>
-      <td className="hide-mobile">{m.user_name}</td>
-      <td className="hide-mobile">{m.note ?? t('common.none')}</td>
+      <td className="max-md:hidden">{m.user_name}</td>
+      <td className="max-md:hidden">{m.note ?? t('common.none')}</td>
     </tr>
   )
 }

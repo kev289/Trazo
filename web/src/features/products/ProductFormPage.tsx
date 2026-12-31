@@ -10,6 +10,7 @@ import { ErrorWithRetry, Loading } from '../../components/Status'
 import { ApiError, isApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import i18n from '../../i18n'
+import { cx, ui } from '../../lib/ui'
 
 // The same screen creates (/products/new) and edits (/products/:id/edit).
 // If the route carries :id, it is an edit.
@@ -26,7 +27,7 @@ function EditProduct({ id }: { id: string }) {
   if (query.isPending) return <Loading text={t('products.loadingOne')} />
   if (query.isError) {
     if (isApiError(query.error, 404)) {
-      return <p className="state">{t('products.notFound')}</p>
+      return <p className={ui.state}>{t('products.notFound')}</p>
     }
     return <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
   }
@@ -126,15 +127,15 @@ function ProductForm({ product }: { product?: Product }) {
 
   return (
     <>
-      <Link to={backTo} className="back-link">
+      <Link to={backTo} className={ui.backLink}>
         {t('common.back')}
       </Link>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{title}</h1>
       </header>
 
-      <form onSubmit={submit} noValidate className="card form">
-        <div className="form__row">
+      <form onSubmit={submit} noValidate className={cx(ui.card, ui.form)}>
+        <div className={ui.formRow}>
           <Field
             label={t('products.fields.sku')}
             autoFocus
@@ -157,7 +158,7 @@ function ProductForm({ product }: { product?: Product }) {
 
         <Field label={t('products.fields.name')} value={values.name} onChange={change('name')} error={errors.name} />
 
-        <div className="form__row">
+        <div className={ui.formRow}>
           <Field
             label={t('products.fields.unit')}
             list="units"
@@ -184,7 +185,7 @@ function ProductForm({ product }: { product?: Product }) {
           />
         </div>
 
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor="product-category">{t('products.fields.category')}</label>
           <select
             id="product-category"
@@ -201,14 +202,14 @@ function ProductForm({ product }: { product?: Product }) {
             ))}
           </select>
           {errors.category_id ? (
-            <p className="field__error">{errors.category_id}</p>
+            <p className={ui.fieldError}>{errors.category_id}</p>
           ) : (
-            <p className="field__hint">{t('products.form.categoryHint')}</p>
+            <p className={ui.fieldHint}>{t('products.form.categoryHint')}</p>
           )}
         </div>
 
         {categoryId && (
-          <fieldset className="attributes-group">
+          <fieldset>
             <legend>{t('products.form.attributes')}</legend>
             <AttributeFields
               schema={schema}
@@ -228,16 +229,16 @@ function ProductForm({ product }: { product?: Product }) {
         />
 
         {generalError && (
-          <p className="notice notice--error" role="alert">
+          <p className={ui.notice('error')} role="alert">
             {generalError}
           </p>
         )}
 
-        <div className="form__actions">
-          <Link to={backTo} className="btn">
+        <div className={ui.formActions}>
+          <Link to={backTo} className={ui.button()}>
             {t('common.cancel')}
           </Link>
-          <button type="submit" className="btn btn--primary" disabled={mutation.isPending}>
+          <button type="submit" className={ui.button('primary')} disabled={mutation.isPending}>
             {mutation.isPending ? t('products.form.saving') : product ? t('products.form.save') : t('products.form.create')}
           </button>
         </div>

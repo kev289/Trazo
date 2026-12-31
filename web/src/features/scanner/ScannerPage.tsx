@@ -4,6 +4,7 @@ import { useCameraScanner, type CameraStatus } from './useCameraScanner'
 import { useScanResolver, type ResolveState } from './useScanResolver'
 import { useScanTarget, type ScanTarget } from './scanTarget'
 import { errorMessage } from '../../lib/errors'
+import { cx, ui } from '../../lib/ui'
 
 // /scan: find a product by scanning it and go to it.
 //
@@ -33,13 +34,13 @@ export function ScannerPage() {
 
   return (
     <>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{t('scanner.title')}</h1>
       </header>
 
-      <div className="stack">
-        <section className="card scanner" aria-label={t('scanner.title')}>
-          <div className="field">
+      <div className={ui.stack}>
+        <section className={cx(ui.card, 'grid gap-4')} aria-label={t('scanner.title')}>
+          <div className={ui.field}>
             <label htmlFor="scan-code">{t('scanner.code')}</label>
             <input
               id="scan-code"
@@ -53,15 +54,15 @@ export function ScannerPage() {
               onKeyDown={onKeyDown}
               aria-describedby="scan-code-hint"
             />
-            <p id="scan-code-hint" className="field__hint">
+            <p id="scan-code-hint" className={ui.fieldHint}>
               {t('scanner.codeHint')}
             </p>
           </div>
 
-          <fieldset className="segmented">
-            <legend className="scanner__legend">{t('scanner.target')}</legend>
+          <fieldset className={ui.segmented}>
+            <legend className="mb-1 text-sm text-muted">{t('scanner.target')}</legend>
             {targets.map((option) => (
-              <label key={option} className="segmented__option">
+              <label key={option} className={ui.segmentedOption}>
                 <input
                   type="radio"
                   name="scan-target"
@@ -77,12 +78,12 @@ export function ScannerPage() {
           <ResolveMessage state={state} />
         </section>
 
-        <section className="card scanner__camera" aria-label={t('scanner.camera')}>
-          <div className="scanner__camera-header">
+        <section className={cx(ui.card, 'grid gap-3')} aria-label={t('scanner.camera')}>
+          <div className="flex items-center justify-between gap-4 [&>h2]:m-0">
             <h2>{t('scanner.camera')}</h2>
             <button
               type="button"
-              className="btn"
+              className={ui.button()}
               aria-pressed={cameraOn}
               onClick={() => {
                 setCameraOn((on) => !on)
@@ -96,7 +97,7 @@ export function ScannerPage() {
               stream; it is hidden while the camera is not showing. */}
           <video
             ref={camera.videoRef}
-            className="scanner__video"
+            className="max-h-[60vh] w-full rounded-md bg-media object-cover"
             hidden={camera.status !== 'scanning'}
             muted
             playsInline
@@ -112,7 +113,7 @@ export function ScannerPage() {
 function ResolveMessage({ state }: { state: ResolveState }) {
   const { t } = useTranslation()
   let text = ''
-  let kind = ''
+  let kind: '' | 'error' | 'warning' = ''
   switch (state.status) {
     case 'looking':
       text = t('scanner.looking', { code: state.text })
@@ -132,7 +133,7 @@ function ResolveMessage({ state }: { state: ResolveState }) {
   }
   // aria-live: a screen reader announces the message when it changes.
   return (
-    <p className={kind ? `notice notice--${kind}` : 'scanner__status'} role="status" aria-live="polite">
+    <p className={kind ? ui.notice(kind) : 'empty:hidden'} role="status" aria-live="polite">
       {text}
     </p>
   )
@@ -140,8 +141,8 @@ function ResolveMessage({ state }: { state: ResolveState }) {
 
 function CameraMessage({ status }: { status: CameraStatus }) {
   const { t } = useTranslation()
-  if (status === 'scanning') return <p className="field__hint">{t('scanner.cameraHint')}</p>
-  const kind = status === 'off' || status === 'starting' ? 'field__hint' : 'notice notice--warning'
+  if (status === 'scanning') return <p className={ui.fieldHint}>{t('scanner.cameraHint')}</p>
+  const kind = status === 'off' || status === 'starting' ? ui.fieldHint : ui.notice('warning')
   return (
     <p className={kind} role="status">
       {t(`scanner.cameraStatus.${status}`)}

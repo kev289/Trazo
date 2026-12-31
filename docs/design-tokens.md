@@ -1,6 +1,17 @@
 # Design tokens (v0.2.0)
 
-Trazo's look in one place. Every token is a CSS variable in `web/src/styles.css`; screens use the tokens and never write a color or size of their own. The approved prototype is the reference for how screens are laid out.
+Trazo's look in one place. Every token is a CSS variable in `web/src/styles.css`, and Tailwind CSS v4 turns them into utilities with `@theme` (`bg-surface`, `text-muted`, `text-base`, `rounded-md`, `min-h-control`...). Screens use those utilities and never write a color or size of their own: Tailwind's own palette is switched off (`--color-*: initial`), so `bg-red-500` does not exist. To change the look, change a variable; nothing else needs to move. The approved prototype is the reference for how screens are laid out.
+
+## How the tokens reach Tailwind
+
+| Kind | Where in `styles.css` | Utility |
+|------|----------------------|---------|
+| Colors and shadows that change with the theme | `:root` and the two dark blocks, mapped in `@theme inline` | `bg-bg`, `bg-surface`, `bg-surface-2`, `text-fg`, `text-muted`, `border-line`, `border-line-strong`, `bg-hover`, `bg-accent`, `text-on-accent`, `text-accent-text`, `bg-accent-soft`, `text-danger`, `bg-danger-bg`, `bg-scrim`, `shadow-float`, `shadow-panel`, `shadow-ring` |
+| Type, radii, heights, breakpoints, motion | `@theme` (the same in both themes) | `font-display`, `font-mono`, `text-xs` … `text-2xl`, `text-kiosk`, `text-num`, `rounded-sm/md/lg/xl`, `h-control`, `min-h-input`, `min-h-field`, `min-h-search`, `min-h-kiosk`, `max-md:`, `max-lg:`, `max-xl:`, `animate-rise`, `animate-panel-in`, `animate-fade-in` |
+| Pieces that repeat (buttons, fields, tables, notices, badges, chips) | `web/src/lib/ui.ts` | `ui.button('primary')`, `ui.field`, `ui.table`, `ui.notice('error')`, `ui.badge('low')`, `ui.chip`... and `cx()` to join classes |
+| Base look of plain elements (headings, links, inputs, focus ring, reduce motion) | `@layer base` | none: they look right without a class |
+
+`inline` in `@theme inline` makes each utility point at the variable (`bg-surface` is `background: var(--surface)`), so the dark theme changes it without any `dark:` variant.
 
 ## Principles
 
@@ -28,8 +39,11 @@ Trazo's look in one place. Every token is a CSS variable in `web/src/styles.css`
 | `--accent-text` | `#0F766E` | `#2DD4BF` | Teal used as text (incoming quantities) |
 | `--accent-soft` | teal 12 % | teal 16 % | Success notice, incoming movement badge |
 | `--danger` / `--danger-bg` | `#B91C1C` / `#FEE2E2` | `#F87171` / red 14 % | Errors and delete only |
+| `--on-danger` | `#FFFFFF` | `#0B0B0B` | Text on the delete button |
+| `--scrim` | black 32 % | black 60 % | Behind the side panel |
+| `--media` | `#0B0B0B` | `#0B0B0B` | Behind the camera video |
 
-The dark theme follows the device until the person picks one with the toggle in the top bar (`lib/theme.ts`). Its values are written twice in `styles.css` (for the device and for the toggle): keep both blocks the same.
+The dark theme follows the device until the person picks one with the toggle in the top bar (`lib/theme.ts`). Its values are written twice in `styles.css` (for the device and for the toggle): keep both blocks the same. Only these variables change with the theme; the utilities stay the same.
 
 ### Contrast (WCAG AA needs 4.5:1)
 
@@ -44,22 +58,27 @@ The dark theme follows the device until the person picks one with the toggle in 
 ## Type
 
 - `--font-display`: Space Grotesk 600, for titles and numbers (`tabular-nums` on quantities).
-- `--font`: Inter, falling back to the system font.
-- Scale: `--text-xs` 14 px (badges, shortcuts), `--text-sm` 15 px (metadata, hints, labels), `--text-base` 17 px (body), `--text-lg` 20 px (subtitles, home search), `--text-xl` 26 px (section titles, quantities in lists), `--text-2xl` 30 to 40 px (page titles).
+- `--font-sans`: Inter, falling back to the system font. `--font-mono` for SKUs and codes.
+- Scale: `--text-xs` 14 px (badges, shortcuts), `--text-sm` 15 px (metadata, hints, labels), `--text-base` 17 px (body), `--text-lg` 20 px (subtitles, home search), `--text-xl` 26 px (section titles, quantities in lists), `--text-2xl` 30 to 40 px (page titles), `--text-kiosk` 28 to 40 px (product name in the kiosk), `--text-num` 84 to 132 px (stock in the kiosk).
 - Labels in sentence case; no tracked capitals or "01 /" numbering.
 
 ## Space, radii, heights, shadows
 
 - Space: `--space-1` to `--space-8` = 4, 8, 12, 16, 24, 32, 48, 64 px.
-- Radii: `--radius-sm` 8, `--radius` 12, `--radius-lg` 16, `--radius-xl` 22, `--radius-pill`.
-- Heights: `--control` 48 (buttons, dock items), `--input` 52 (fields), `--search` 72 (home search). `.btn--small` is 40 px, only inside table rows.
-- `--shadow-float` only on the dock (and later menus and toasts). Everything else is separated by lines, not shadows.
-- `--ring`: 3 px teal focus ring on every control.
+- Space: Tailwind's 4 px grid (`p-2` = 8 px, `gap-6` = 24 px), the same steps as before.
+- Radii: `--radius-sm` 8, `--radius-md` 12, `--radius-lg` 16, `--radius-xl` 22, `rounded-full` for pills.
+- Heights: `--spacing-control` 48 (buttons, dock items), `--spacing-input` 52 (fields), `--spacing-field` 56 (the Products search), `--spacing-search` 72 (home search), `--spacing-kiosk-input` 88 and `--spacing-kiosk` 128 (kiosk). `ui.button(..., 'small')` is 40 px, only inside table rows.
+- `--elevation-float` (`shadow-float`) only on the dock, the site menu and the "saved" notice; `--elevation-panel` (`shadow-panel`) only on the side panel. Everything else is separated by lines, not shadows.
+- `--ring` (`shadow-ring`): 3 px teal focus ring on every control.
+- Motion: the logo's posts rise once (`animate-rise`), the side panel slides in (`animate-panel-in`), menus and notices fade in (`animate-fade-in`). With "reduce motion" on, the base layer switches every animation and transition off.
 
 ## Navigation
 
-Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. The top bar on the right holds the live sign, ES / EN and the theme toggle. No sidebar.
+Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. The top bar on the right holds the live sign, ES / EN, the theme toggle and the site selector. No sidebar.
 
-## Still to come in v0.2.0
+## Screens of v0.2.0
 
-The approved prototype also has a site selector in the top bar, a movement side panel with "stock after the movement", a full-screen kiosk for the scanner and filter chips on Products. They need small UI state or new layouts and come in later branches on top of these tokens.
+- **Site selector** (`components/SiteSelector.tsx`, state in `features/sites/currentSite.ts`): a pill with a pin at the top right. An admin picks a site or "All sites"; an operator only sees their own site. The choice is saved (`trazo.site`) and every screen follows it: the Products stock, the movement history, the home title and recent movements, the side panel's default site and the kiosk.
+- **Movement side panel** (`features/movements/MovementPanel.tsx`): opens from the right with the movement form (same `POST /movements` and `POST /transfers`, same idempotency key), with a stepper for the quantity and what will be left at the site. Escape, the close button or the scrim close it; focus goes back to the button that opened it. When saved, it closes and a notice confirms it.
+- **Kiosk** (`/kiosk`, `features/kiosk/`): full screen, no dock. A USB scanner types into the big field; the product shows with its stock at the kiosk site in `text-num`, and two 128 px buttons, Entry (teal) and Exit, open the side panel. "Exit kiosk" leaves full screen and goes back to Home. An admin on "All sites" is asked to pick the kiosk's site first.
+- **Products filters** (`features/products/useProductFilters.ts`): search, category and stock chips (All, Below minimum, Out of stock), all in the URL. The table shows the stock in the current site's scope, the stock by site when all sites are shown, and the state badge.

@@ -2,9 +2,11 @@
 // can also hold the "test" section: Vitest reuses Vite's plugins and settings.
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  plugins: [react()],
+  // tailwindcss() reads the classes used in src/ and writes only that CSS.
+  plugins: [react(), tailwindcss()],
   server: {
     // In development the frontend (localhost:5173) asks /api for everything and
     // Vite forwards it to the Go API (localhost:8080) without the /api.

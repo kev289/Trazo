@@ -43,7 +43,25 @@ export type ProductInput = {
   barcode: string | null
 }
 
-type ProductList = { products: Product[]; page: number; limit: number }
+// The stock state of a product in the list's scope (see GET /products).
+export type StockState = 'ok' | 'low' | 'out'
+
+// A row of the list: the product, its stock in the scope of the filter (one
+// site or all the active ones), its state and its stock at each active site.
+export type ProductListItem = Product & {
+  stock: number
+  stock_state: StockState
+  stock_by_site: { site_id: string; site_name: string; quantity: number }[]
+}
+
+// The list's filters. Every field is optional.
+export type ProductFilter = {
+  siteId?: string
+  categoryId?: string
+  stock?: Exclude<StockState, 'ok'>
+}
+
+type ProductList = { products: ProductListItem[]; page: number; limit: number }
 
 export const PAGE_SIZE = 25
 
@@ -51,19 +69,23 @@ export const PAGE_SIZE = 25
 // refreshes lists and details at once.
 export const productKeys = {
   all: ['products'] as const,
-  list: (q: string, page: number) => ['products', 'list', { q, page }] as const,
+  list: (q: string, page: number, filter: ProductFilter = {}) => ['products', 'list', { q, page, ...filter }] as const,
   detail: (id: string) => ['products', 'detail', id] as const,
 }
 
 // useProducts fetches one page of the list. With q it uses the API's
-// typo-tolerant search (pg_trgm: "scew" finds "Screw").
-export function useProducts(q: string, page: number) {
+// typo-tolerant search (pg_trgm: "scew" finds "Screw"). The filters narrow it
+// by site, category and stock state, on the API side so pages stay right.
+export function useProducts(q: string, page: number, filter: ProductFilter = {}) {
   return useQuery({
-    queryKey: productKeys.list(q, page),
+    queryKey: productKeys.list(q, page, filter),
     queryFn: () => {
       // URLSearchParams builds "?q=...&page=..." and escapes odd characters.
       const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
       if (q) params.set('q', q)
+      if (filter.siteId) params.set('site_id', filter.siteId)
+      if (filter.categoryId) params.set('category_id', filter.categoryId)
+      if (filter.stock) params.set('stock', filter.stock)
       return api<ProductList>(`/products?${params}`)
     },
     // While the new page arrives, keep showing the previous one instead of a

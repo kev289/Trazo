@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { FieldType } from './api'
 import type { RowChange, TemplateRow } from './template'
 import { fieldErrorMessage } from '../../lib/errors'
+import { ui } from '../../lib/ui'
 
 type RowErrors = Partial<Record<'key' | 'label' | 'type' | 'unit' | 'options', string>>
 
@@ -21,11 +22,11 @@ type Props = {
 export function TemplateEditor({ rows, errors, onAdd, onRemove, onMove, onChange }: Props) {
   const { t } = useTranslation()
   return (
-    <section className="template">
+    <section className="mb-4 mt-6">
       <h2>{t('categories.template.title')}</h2>
       <p className="text-muted">{t('categories.template.intro')}</p>
 
-      {rows.length === 0 && <p className="state">{t('categories.template.empty')}</p>}
+      {rows.length === 0 && <p className={ui.state}>{t('categories.template.empty')}</p>}
 
       {rows.map((row, i) => (
         <TemplateRowFields
@@ -40,7 +41,7 @@ export function TemplateEditor({ rows, errors, onAdd, onRemove, onMove, onChange
         />
       ))}
 
-      <button type="button" className="btn" onClick={onAdd}>
+      <button type="button" className={ui.button()} onClick={onAdd}>
         {t('categories.template.add')}
       </button>
     </section>
@@ -69,10 +70,10 @@ function TemplateRowFields({
   const error = (part: keyof RowErrors) => (errors[part] ? fieldErrorMessage(errors[part]) : undefined)
 
   return (
-    <fieldset className="template__row">
+    <fieldset className="grid gap-2">
       <legend>{t('categories.template.fieldN', { n: index + 1 })}</legend>
 
-      <div className="form__row">
+      <div className={ui.formRow}>
         <Input
           id={`${id}-label`}
           label={t('categories.template.label')}
@@ -93,8 +94,8 @@ function TemplateRowFields({
         />
       </div>
 
-      <div className="form__row">
-        <div className="field">
+      <div className={ui.formRow}>
+        <div className={ui.field}>
           <label htmlFor={`${id}-type`}>{t('categories.template.type')}</label>
           <select
             id={`${id}-type`}
@@ -106,7 +107,7 @@ function TemplateRowFields({
             <option value="text">{t('categories.template.types.text')}</option>
             <option value="option">{t('categories.template.types.option')}</option>
           </select>
-          {errors.type && <p className="field__error">{fieldErrorMessage(errors.type)}</p>}
+          {errors.type && <p className={ui.fieldError}>{fieldErrorMessage(errors.type)}</p>}
         </div>
 
         {row.type === 'number' && (
@@ -122,7 +123,7 @@ function TemplateRowFields({
       </div>
 
       {row.type === 'option' && (
-        <div className="field">
+        <div className={ui.field}>
           <label htmlFor={`${id}-options`}>{t('categories.template.options')}</label>
           <textarea
             id={`${id}-options`}
@@ -132,25 +133,25 @@ function TemplateRowFields({
             aria-invalid={errors.options ? true : undefined}
             aria-describedby={`${id}-options-message`}
           />
-          <p id={`${id}-options-message`} className={errors.options ? 'field__error' : 'field__hint'}>
+          <p id={`${id}-options-message`} className={errors.options ? ui.fieldError : ui.fieldHint}>
             {errors.options ? fieldErrorMessage(errors.options) : t('categories.template.optionsHint')}
           </p>
         </div>
       )}
 
-      <div className="template__actions">
-        <label className="checkbox">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex min-h-control items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={row.required} onChange={(e) => onChange({ required: e.target.checked })} />
           {t('categories.template.required')}
         </label>
-        <div className="template__buttons">
-          <button type="button" className="btn btn--small" onClick={() => onMove(-1)} disabled={index === 0}>
+        <div className="flex gap-2">
+          <button type="button" className={ui.button('default', 'small')} onClick={() => onMove(-1)} disabled={index === 0}>
             {t('categories.template.moveUp')}
           </button>
-          <button type="button" className="btn btn--small" onClick={() => onMove(1)} disabled={isLast}>
+          <button type="button" className={ui.button('default', 'small')} onClick={() => onMove(1)} disabled={isLast}>
             {t('categories.template.moveDown')}
           </button>
-          <button type="button" className="btn btn--small" onClick={onRemove}>
+          <button type="button" className={ui.button('default', 'small')} onClick={onRemove}>
             {t('categories.template.remove')}
           </button>
         </div>
@@ -180,18 +181,18 @@ function Input({
   mono?: boolean
 }) {
   return (
-    <div className="field">
+    <div className={ui.field}>
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
-        className={mono ? 'mono' : undefined}
+        className={mono ? 'font-mono' : undefined}
         value={value}
         readOnly={readOnly}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-message`}
       />
-      <p id={`${id}-message`} className={error ? 'field__error' : 'field__hint'}>
+      <p id={`${id}-message`} className={error ? ui.fieldError : ui.fieldHint}>
         {error ?? hint}
       </p>
     </div>

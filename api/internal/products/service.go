@@ -74,6 +74,37 @@ type StockLevel struct {
 	MinStock     float64   `json:"min_stock"`
 }
 
+// Stock states a list item can have (see ListProducts in db/queries/products.sql).
+const (
+	StockOut = "out" // nothing left in scope
+	StockLow = "low" // at or below the minimum at some site in scope
+	StockOK  = "ok"
+)
+
+// ListFilter narrows GET /products. Every field is optional.
+type ListFilter struct {
+	Q          string
+	CategoryID *uuid.UUID
+	SiteID     *uuid.UUID // count the stock at this site only; nil = every active site
+	StockState string     // StockOut, StockLow, StockOK or "" for any
+}
+
+// SiteStock is how much of a product there is at one active site.
+type SiteStock struct {
+	SiteID   uuid.UUID `json:"site_id"`
+	SiteName string    `json:"site_name"`
+	Quantity float64   `json:"quantity"`
+}
+
+// ListItem is a product as the list shows it: the product plus its stock in
+// the filter's scope, its state and its stock at each active site.
+type ListItem struct {
+	Product
+	Stock       float64     `json:"stock"`
+	StockState  string      `json:"stock_state"`
+	StockBySite []SiteStock `json:"stock_by_site"`
+}
+
 // SiteMinStockInput is the body of PUT /products/{id}/sites/{site_id}/min-stock.
 // null goes back to the product's minimum.
 type SiteMinStockInput struct {
@@ -162,16 +193,38 @@ func (s *Service) ByCode(ctx context.Context, orgID uuid.UUID, code string) (Pro
 	return s.repo.GetByCode(ctx, orgID, strings.TrimSpace(code))
 }
 
-// List returns one page of products. If q has text, it searches; otherwise it
-// lists everything in alphabetical order.
-func (s *Service) List(ctx context.Context, orgID uuid.UUID, q string, p Page) ([]Product, error) {
+// List returns one page of products. If f.Q has text, it searches; otherwise
+// it lists everything in natural order. Both take the same filters.
+func (s *Service) List(ctx context.Context, orgID uuid.UUID, f ListFilter, p Page) ([]ListItem, error) {
 	limit := int32(p.Limit)
 	offset := int32((p.Number - 1) * p.Limit)
 
-	if q = strings.TrimSpace(q); q != "" {
-		return s.repo.Search(ctx, orgID, q, limit, offset)
+	switch f.StockState {
+	case "", StockOut, StockLow, StockOK:
+	default:
+		return nil, &ValidationError{Fields: map[string]string{"stock": "invalid_option"}}
 	}
-	return s.repo.List(ctx, orgID, limit, offset)
+	if f.SiteID != nil {
+		// An unknown site would only show every product at 0 ("out"), which
+		// looks like a real answer. Better to say the site does not exist.
+		if err := s.repo.CheckSite(ctx, orgID, *f.SiteID); err != nil {
+			return nil, err
+		}
+	}
+
+	var (
+		items []ListItem
+		err   error
+	)
+	if f.Q = strings.TrimSpace(f.Q); f.Q != "" {
+		items, err = s.repo.Search(ctx, orgID, f, limit, offset)
+	} else {
+		items, err = s.repo.List(ctx, orgID, f, limit, offset)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return items, s.repo.FillStockBySite(ctx, orgID, items)
 }
 
 // validate cleans the input (trims spaces) and checks the rules. It returns

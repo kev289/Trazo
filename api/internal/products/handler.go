@@ -48,7 +48,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /products/{id}/sites/{site_id}/min-stock", auth.RequireRole(auth.RoleAdmin, h.setSiteMinStock))
 }
 
-// GET /products?q=screw&page=1&limit=50
+// GET /products?q=screw&category_id=...&site_id=...&stock=low&page=1&limit=50
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFrom(w, r)
 	if !ok {
@@ -61,7 +61,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	products, err := h.svc.List(r.Context(), orgID, r.URL.Query().Get("q"), page)
+	filter, err := readFilter(r)
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+
+	products, err := h.svc.List(r.Context(), orgID, filter, page)
 	if err != nil {
 		respondError(w, err)
 		return
@@ -240,6 +246,30 @@ func idFrom(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return id, true
+}
+
+// readFilter reads the list filters. An id that is not a UUID is an input
+// error, not "no filter": a typo in a link should not show everything.
+func readFilter(r *http.Request) (ListFilter, error) {
+	query := r.URL.Query()
+	f := ListFilter{Q: query.Get("q"), StockState: query.Get("stock")}
+	fields := map[string]string{}
+	for name, target := range map[string]**uuid.UUID{"category_id": &f.CategoryID, "site_id": &f.SiteID} {
+		v := query.Get(name)
+		if v == "" {
+			continue
+		}
+		id, err := uuid.Parse(v)
+		if err != nil {
+			fields[name] = "unknown"
+			continue
+		}
+		*target = &id
+	}
+	if len(fields) > 0 {
+		return f, &ValidationError{Fields: fields}
+	}
+	return f, nil
 }
 
 // readPage reads ?page= and ?limit= with default values and a cap.

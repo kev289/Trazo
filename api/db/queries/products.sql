@@ -29,13 +29,44 @@ WHERE org_id = @org_id AND (sku = @code::text OR barcode = @code::text)
 ORDER BY (sku = @code::text) DESC
 LIMIT 1;
 
+-- The list and the search share the same filters and the same stock columns:
+--
+--   site_id     (optional) the stock is counted at that site only; without it,
+--               across every active site.
+--   category_id (optional) only that category.
+--   stock_state (optional) 'out', 'low' or 'ok':
+--     out -> the stock in scope is 0 or less
+--     low -> not out, and some active site in scope is at or below its
+--            minimum (stock_below_minimum, migration 0006: the same rule as
+--            the alerts, so both screens always agree)
+--     ok  -> neither
+--
+-- The LATERAL subquery runs once per product: it sums the product's stock
+-- in scope and works out its state, so WHERE can filter by it before
+-- LIMIT/OFFSET and the pages stay right.
+
 -- Simple pagination with LIMIT and OFFSET. natural_sort (migration 0005) puts
 -- "Screw M6" before "Screw M10". The id at the end of ORDER BY keeps the order
 -- stable even if two products have the same name.
 -- name: ListProducts :many
-SELECT * FROM products
-WHERE org_id = @org_id
-ORDER BY name COLLATE natural_sort, id
+SELECT p.*, st.stock, st.stock_state
+FROM products p
+CROSS JOIN LATERAL (
+    SELECT agg.stock,
+           (CASE WHEN agg.stock <= 0 THEN 'out' WHEN agg.any_low THEN 'low' ELSE 'ok' END)::text AS stock_state
+    FROM (
+        SELECT coalesce(sum(sl.quantity), 0)::numeric AS stock,
+               coalesce(bool_or(stock_below_minimum(sl.quantity, coalesce(sl.min_quantity, p.min_stock), s.active)), false)::boolean AS any_low
+        FROM stock_levels sl
+        JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id AND s.active
+        WHERE sl.org_id = p.org_id AND sl.product_id = p.id
+          AND (sqlc.narg(site_id)::uuid IS NULL OR sl.site_id = sqlc.narg(site_id)::uuid)
+    ) agg
+) st
+WHERE p.org_id = @org_id
+  AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
+  AND (sqlc.narg(stock_state)::text IS NULL OR st.stock_state = sqlc.narg(stock_state)::text)
+ORDER BY p.name COLLATE natural_sort, p.id
 LIMIT @row_limit OFFSET @row_offset;
 
 -- Fuzzy search with pg_trgm (tolerates typos), ordered by relevance.
@@ -67,26 +98,41 @@ LIMIT @row_limit OFFSET @row_offset;
 -- wraps it: (^|[^[:alnum:]]) q ($|[^[:digit:]]). ~* is a case-insensitive
 -- regex match.
 -- name: SearchProducts :many
-SELECT * FROM products
-WHERE org_id = @org_id
+SELECT p.*, st.stock, st.stock_state
+FROM products p
+CROSS JOIN LATERAL (
+    SELECT agg.stock,
+           (CASE WHEN agg.stock <= 0 THEN 'out' WHEN agg.any_low THEN 'low' ELSE 'ok' END)::text AS stock_state
+    FROM (
+        SELECT coalesce(sum(sl.quantity), 0)::numeric AS stock,
+               coalesce(bool_or(stock_below_minimum(sl.quantity, coalesce(sl.min_quantity, p.min_stock), s.active)), false)::boolean AS any_low
+        FROM stock_levels sl
+        JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id AND s.active
+        WHERE sl.org_id = p.org_id AND sl.product_id = p.id
+          AND (sqlc.narg(site_id)::uuid IS NULL OR sl.site_id = sqlc.narg(site_id)::uuid)
+    ) agg
+) st
+WHERE p.org_id = @org_id
+  AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
+  AND (sqlc.narg(stock_state)::text IS NULL OR st.stock_state = sqlc.narg(stock_state)::text)
   AND (
-       word_similarity(@q::text, name) >= 0.3
-    OR word_similarity(@q::text, sku) >= 0.3
-    OR name ILIKE '%' || @q::text || '%'
-    OR sku ILIKE '%' || @q::text || '%'
-    OR barcode = @q::text
+       word_similarity(@q::text, p.name) >= 0.3
+    OR word_similarity(@q::text, p.sku) >= 0.3
+    OR p.name ILIKE '%' || @q::text || '%'
+    OR p.sku ILIKE '%' || @q::text || '%'
+    OR p.barcode = @q::text
   )
 ORDER BY
   CASE
-    WHEN lower(sku) = lower(@q::text) OR barcode = @q::text THEN 0
-    WHEN name ~* ('(^|[^[:alnum:]])' || regexp_replace(@q::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])')
-      OR sku ~* ('(^|[^[:alnum:]])' || regexp_replace(@q::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])') THEN 1
-    WHEN name ILIKE '%' || @q::text || '%' OR sku ILIKE '%' || @q::text || '%' THEN 2
+    WHEN lower(p.sku) = lower(@q::text) OR p.barcode = @q::text THEN 0
+    WHEN p.name ~* ('(^|[^[:alnum:]])' || regexp_replace(@q::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])')
+      OR p.sku ~* ('(^|[^[:alnum:]])' || regexp_replace(@q::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])') THEN 1
+    WHEN p.name ILIKE '%' || @q::text || '%' OR p.sku ILIKE '%' || @q::text || '%' THEN 2
     ELSE 3
   END,
-  greatest(word_similarity(@q::text, name), word_similarity(@q::text, sku)) DESC,
-  name COLLATE natural_sort,
-  id
+  greatest(word_similarity(@q::text, p.name), word_similarity(@q::text, p.sku)) DESC,
+  p.name COLLATE natural_sort,
+  p.id
 LIMIT @row_limit OFFSET @row_offset;
 
 -- Replaces every editable field (PUT). org_id and id never change.
@@ -115,6 +161,15 @@ JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id
 JOIN products p ON p.org_id = sl.org_id AND p.id = sl.product_id
 WHERE sl.org_id = @org_id AND sl.product_id = @product_id
 ORDER BY s.name COLLATE natural_sort;
+
+-- The stock of a page of products at each active site, for the "By site"
+-- column of the list.
+-- name: ProductsStockBySite :many
+SELECT sl.product_id, sl.site_id, s.name AS site_name, sl.quantity
+FROM stock_levels sl
+JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id AND s.active
+WHERE sl.org_id = @org_id AND sl.product_id = ANY(@product_ids::uuid[])
+ORDER BY s.name COLLATE natural_sort, s.id;
 
 -- Sets the minimum of a product at one site. If the product never reached
 -- the site, its stock row is created with 0: that is not a movement, it only

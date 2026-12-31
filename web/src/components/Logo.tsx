@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { cx } from '../lib/ui'
 
 // Trazo's logo drawn in the JSX itself (not as an <img>) so its parts can be
 // animated: the "t" with a teal shelf under it (2 posts + 2 shelves).
@@ -63,6 +64,9 @@ function useAnimateOnce() {
   return animate
 }
 
+// The posts grow from their own bottom edge.
+const post = 'origin-bottom [transform-box:fill-box]'
+
 type Props = {
   variant: 'full' | 'icon'
   className?: string
@@ -80,8 +84,8 @@ export function Logo({ variant, className, title = 'Trazo' }: Props) {
   useEffect(() => {
     if (!animate) return
     // begin="indefinite": the shelves wait for us to start them. They go once
-    // the posts are already rising (the rise is CSS, see styles.css).
-    const t = setTimeout(() => first.current?.beginElement(), 200)
+    // the posts are already rising (the rise is CSS, animate-rise in styles.css).
+    const t = setTimeout(() => first.current?.beginElement?.(), 200)
     return () => clearTimeout(t)
   }, [animate])
 
@@ -90,7 +94,7 @@ export function Logo({ variant, className, title = 'Trazo' }: Props) {
   return (
     <svg
       viewBox={variant === 'full' ? '-16 -16 208.3 113.2' : '0 0 100 100'}
-      className={[className, animate ? 'logo--intro' : ''].filter(Boolean).join(' ')}
+      className={className}
       role="img"
       aria-label={title}
     >
@@ -103,8 +107,10 @@ export function Logo({ variant, className, title = 'Trazo' }: Props) {
       </g>
 
       <g fill="none" stroke="#14B8A6" strokeWidth={m.stroke} strokeLinecap="round" strokeLinejoin="round">
-        <path className="logo__post" d={`M${m.x1} ${m.bottom}V${m.top}`} />
-        <path className="logo__post" d={`M${m.x2} ${m.bottom}V${m.top}`} />
+        {/* The posts rise from below (animate-rise, styles.css); the shelves
+            are animated just below with SVG. */}
+        <path className={cx(post, animate && 'animate-rise')} d={`M${m.x1} ${m.bottom}V${m.top}`} />
+        <path className={cx(post, animate && 'animate-rise')} d={`M${m.x2} ${m.bottom}V${m.top}`} />
 
         {m.shelves.map((y, i) => {
           const straight = shelf(m.x1, m.x2, y, 0)

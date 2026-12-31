@@ -11,10 +11,10 @@ export function Layout() {
   // when the Layout is no longer drawn.
   const live = useLiveUpdates()
   return (
-    <div className="app">
+    <div className="min-h-screen">
       <Dock />
       <TopBar live={live} />
-      <main className="content">
+      <main className="mx-auto max-w-[1200px] px-8 pb-12 pt-[120px] max-xl:pt-[72px] max-md:px-4 max-md:pb-[104px] max-md:pt-4">
         <Outlet />
       </main>
     </div>

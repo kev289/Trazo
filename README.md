@@ -18,7 +18,7 @@ The full specification (scope by version, data model, architecture and decisions
 | API | Go, `net/http` from the standard library |
 | Database | PostgreSQL with `pg_trgm` and `pgvector` |
 | Queries | `sqlc` (SQL to typed Go code) |
-| Frontend | React + Vite + TypeScript + TanStack Query + React Router + react-i18next, custom CSS |
+| Frontend | React + Vite + TypeScript + TanStack Query + React Router + react-i18next, Tailwind CSS 4 |
 | Tests | Go `testing` (with a real Postgres) · Vitest + React Testing Library |
 | Local environment | Docker Compose |
 
@@ -71,7 +71,7 @@ trazo/
 │       ├── components/           # Dock, Logo, Layout, Field, LanguageSwitcher, loading and error states
 │       ├── features/             # auth, products, categories, movements, sites, settings, scanner, alerts
 │       ├── test/                 # Vitest setup and helpers (fake API)
-│       └── styles.css            # palette and styles
+│       └── styles.css            # design tokens and Tailwind's @theme
 └── docker-compose.yml            # Postgres with pg_trgm and pgvector
 ```
 
@@ -165,6 +165,7 @@ curl -b cookies.txt -X POST localhost:8080/movements \
 - A template change that would break a product that already uses the category answers `409 schema_breaks_products`, with how many products fail and why. A category in use cannot be deleted (`409 category_in_use`).
 - `POST /sites`, `PUT /sites/{id}`, `POST /sites/{id}/deactivate` and `/activate` are admin only. A site can be deactivated only when it is not the last active one, has no active users and has no stock. An inactive site takes no movements or new users (`409 site_inactive`), and `GET /sites` leaves it out unless `?include_inactive=true`.
 - In the app they live in Settings (admin): Settings › Categories and Settings › Sites. The product form asks for the attributes of the chosen category.
+- `GET /products` takes optional filters: `category_id`, `site_id` (count the stock at that site only; without it, every active site) and `stock=low|out|ok`. Each product comes with `stock`, `stock_state` and `stock_by_site`. `out` is 0 or less in scope; `low` is at or below the minimum at some active site (the same rule as the alerts).
 - Lists and search use natural order: "Screw M6" comes before "Screw M10". A search ranks an exact SKU or barcode first, then products where the text is a whole token ("M6" in "Screw M6x20", but not in "Screw M60").
 
 ## Minimum stock alerts

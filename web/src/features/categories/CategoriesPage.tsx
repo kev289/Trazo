@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useCategories } from './api'
 import { ErrorWithRetry, Loading } from '../../components/Status'
+import { ui } from '../../lib/ui'
 
 // List of categories, with how many fields and products each one has.
 export function CategoriesPage() {
@@ -10,13 +11,13 @@ export function CategoriesPage() {
 
   return (
     <>
-      <Link to="/settings" className="back-link">
+      <Link to="/settings" className={ui.backLink}>
         {t('settings.backToSettings')}
       </Link>
-      <header className="page-header">
+      <header className={ui.pageHeader}>
         <h1>{t('categories.title')}</h1>
-        <div className="page-header__actions">
-          <Link to="/settings/categories/new" className="btn btn--primary">
+        <div className={ui.pageHeaderActions}>
+          <Link to="/settings/categories/new" className={ui.button('primary')}>
             {t('categories.new')}
           </Link>
         </div>
@@ -28,25 +29,25 @@ export function CategoriesPage() {
       ) : query.isError ? (
         <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
       ) : query.data.length === 0 ? (
-        <p className="state">{t('categories.empty')}</p>
+        <p className={ui.state}>{t('categories.empty')}</p>
       ) : (
-        <section className="card card--table">
-          <table className="table">
+        <section className={ui.cardTable}>
+          <table className={ui.table}>
             <thead>
               <tr>
                 <th>{t('categories.name')}</th>
-                <th className="num">{t('categories.fields')}</th>
-                <th className="num">{t('categories.products')}</th>
+                <th className={ui.numHead}>{t('categories.fields')}</th>
+                <th className={ui.numHead}>{t('categories.products')}</th>
               </tr>
             </thead>
             <tbody>
               {query.data.map((c) => (
-                <tr key={c.id} className="row-link">
+                <tr key={c.id} className={ui.rowLink}>
                   <td>
                     <Link to={`/settings/categories/${c.id}`}>{c.name}</Link>
                   </td>
-                  <td className="num">{c.attribute_schema.length}</td>
-                  <td className="num">{c.product_count}</td>
+                  <td className={ui.numCell}>{c.attribute_schema.length}</td>
+                  <td className={ui.numCell}>{c.product_count}</td>
                 </tr>
               ))}
             </tbody>

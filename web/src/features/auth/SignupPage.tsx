@@ -7,6 +7,7 @@ import { Field } from '../../components/Field'
 import { ApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import i18n from '../../i18n'
+import { ui } from '../../lib/ui'
 
 const empty: SignupInput = { company: '', site: '', name: '', email: '', password: '' }
 
@@ -102,17 +103,17 @@ export function SignupPage() {
         />
 
         {generalError && (
-          <p className="notice notice--error" role="alert">
+          <p className={ui.notice('error')} role="alert">
             {errorMessage(signup.error)}
           </p>
         )}
 
-        <button type="submit" className="btn btn--primary btn--wide" disabled={signup.isPending}>
+        <button type="submit" className={ui.button('primary', 'normal', true)} disabled={signup.isPending}>
           {signup.isPending ? t('auth.signup.submitting') : t('auth.signup.submit')}
         </button>
       </form>
 
-      <p className="auth__footer">
+      <p className="mt-5 text-center text-sm">
         {t('auth.signup.haveAccount')} <Link to="/login">{t('auth.signup.loginLink')}</Link>
       </p>
     </AuthFrame>
