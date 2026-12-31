@@ -1,11 +1,10 @@
-import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes } from 'react-router'
 import { AdminOnly } from './components/AdminOnly'
-import { ComingSoon } from './components/ComingSoon'
 import { Layout } from './components/Layout'
 import { LoginPage } from './features/auth/LoginPage'
 import { CategoriesPage } from './features/categories/CategoriesPage'
 import { CategoryFormPage } from './features/categories/CategoryFormPage'
+import { HomePage } from './features/home/HomePage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { SignupPage } from './features/auth/SignupPage'
 import { MovementsPage } from './features/movements/MovementsPage'
@@ -23,7 +22,6 @@ import { SitesPage } from './features/sites/SitesPage'
 // inside <ProtectedRoute> requires a session, and everything inside <Layout>
 // is drawn with the dock.
 export default function App() {
-  const { t } = useTranslation()
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -46,9 +44,7 @@ export default function App() {
           <Route path="/settings/categories/:id" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
           <Route path="/settings/sites" element={<AdminOnly><SitesPage /></AdminOnly>} />
           <Route path="/alerts" element={<AlertsPage />} />
-
-          {/* Dock sections that are not built yet. */}
-          <Route path="/home" element={<ComingSoon title={t('nav.home')} text={t('comingSoon.home')} />} />
+          <Route path="/home" element={<HomePage />} />
         </Route>
       </Route>
 

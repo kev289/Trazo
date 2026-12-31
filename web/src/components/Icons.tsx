@@ -48,6 +48,26 @@ export const AlertsIcon = () => (
   </Icon>
 )
 
+export const LabelsIcon = () => (
+  <Icon>
+    <path d="M20 13 12 21 3 12V4h8Z" />
+    <circle cx="7.5" cy="8.5" r="1.2" />
+  </Icon>
+)
+
+export const MoonIcon = () => (
+  <Icon>
+    <path d="M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11Z" />
+  </Icon>
+)
+
+export const SunIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Icon>
+)
+
 export const SettingsIcon = () => (
   <Icon>
     <circle cx="12" cy="12" r="3" />

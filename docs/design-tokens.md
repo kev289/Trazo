@@ -1,0 +1,65 @@
+# Design tokens (v0.2.0)
+
+Trazo's look in one place. Every token is a CSS variable in `web/src/styles.css`; screens use the tokens and never write a color or size of their own. The approved prototype is the reference for how screens are laid out.
+
+## Principles
+
+- **Black and white with one accent.** Teal `#14B8A6` marks only the main action of a screen, the current dock section, the "Live" dot and the focus ring.
+- **Text on teal is black**, never white (7.9:1 against 2.5:1).
+- **Stock states are monochrome**: a ring for below the minimum, an inverted pill with a diamond for out of stock. Red is only for errors and deleting.
+- **Built for a plant floor**: 17 px body text, nothing pressed with a finger under 48 px.
+- **Useful titles, no slogans**: a title says where you are and what is pending ("Bodega central · 3 items to review").
+
+## Color
+
+| Token | Light | Dark | Use |
+|-------|-------|------|-----|
+| `--bg` | `#FFFFFF` | `#0B0B0B` | Page background |
+| `--surface` | `#FFFFFF` | `#161616` | Dock, cards, fields |
+| `--surface-2` | `#F4F4F3` | `#1C1C1C` | Read-only fields, quiet badges, sign-in background |
+| `--fg` | `#0B0B0B` | `#F5F5F5` | Text, strong borders, inverted states |
+| `--muted` | `#4A4A4A` | `#B4B4B4` | Secondary text |
+| `--line` | black 14 % | white 14 % | Separators |
+| `--line-strong` | black 55 % | white 60 % | Borders of fields and buttons |
+| `--hover` | black 5 % | white 6 % | Hover |
+| `--accent` | `#14B8A6` | `#14B8A6` | Main action, active dock dot, live dot, focus |
+| `--accent-hover` | `#0FA696` | `#0FA696` | Main action on hover |
+| `--on-accent` | `#0B0B0B` | `#0B0B0B` | Text on teal |
+| `--accent-text` | `#0F766E` | `#2DD4BF` | Teal used as text (incoming quantities) |
+| `--accent-soft` | teal 12 % | teal 16 % | Success notice, incoming movement badge |
+| `--danger` / `--danger-bg` | `#B91C1C` / `#FEE2E2` | `#F87171` / red 14 % | Errors and delete only |
+
+The dark theme follows the device until the person picks one with the toggle in the top bar (`lib/theme.ts`). Its values are written twice in `styles.css` (for the device and for the toggle): keep both blocks the same.
+
+### Contrast (WCAG AA needs 4.5:1)
+
+| Pair | Light | Dark |
+|------|-------|------|
+| Text on background | 19.7:1 | 18.1:1 |
+| Secondary text on background | 8.9:1 | 9.5:1 |
+| Black on teal | 7.9:1 | 7.9:1 |
+| Teal as text | 5.5:1 (`#0F766E`) | 10.6:1 (`#2DD4BF`) |
+| White on teal | 2.5:1, do not use | 2.5:1, do not use |
+
+## Type
+
+- `--font-display`: Space Grotesk 600, for titles and numbers (`tabular-nums` on quantities).
+- `--font`: Inter, falling back to the system font.
+- Scale: `--text-xs` 14 px (badges, shortcuts), `--text-sm` 15 px (metadata, hints, labels), `--text-base` 17 px (body), `--text-lg` 20 px (subtitles, home search), `--text-xl` 26 px (section titles, quantities in lists), `--text-2xl` 30 to 40 px (page titles).
+- Labels in sentence case; no tracked capitals or "01 /" numbering.
+
+## Space, radii, heights, shadows
+
+- Space: `--space-1` to `--space-8` = 4, 8, 12, 16, 24, 32, 48, 64 px.
+- Radii: `--radius-sm` 8, `--radius` 12, `--radius-lg` 16, `--radius-xl` 22, `--radius-pill`.
+- Heights: `--control` 48 (buttons, dock items), `--input` 52 (fields), `--search` 72 (home search). `.btn--small` is 40 px, only inside table rows.
+- `--shadow-float` only on the dock (and later menus and toasts). Everything else is separated by lines, not shadows.
+- `--ring`: 3 px teal focus ring on every control.
+
+## Navigation
+
+Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. The top bar on the right holds the live sign, ES / EN and the theme toggle. No sidebar.
+
+## Still to come in v0.2.0
+
+The approved prototype also has a site selector in the top bar, a movement side panel with "stock after the movement", a full-screen kiosk for the scanner and filter chips on Products. They need small UI state or new layouts and come in later branches on top of these tokens.
