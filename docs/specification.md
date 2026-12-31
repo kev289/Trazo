@@ -66,9 +66,11 @@ Other points that set it apart from a spreadsheet:
 
 ## 4. Scope by version
 
-The three versions together make the full MVP. Then it is shown to customers, what they ask for is gathered and the next phases come from there. v1 can be shown informally as soon as it works, without waiting for the other two.
+The three versions together make the full MVP. Then it is shown to customers, what they ask for is gathered and the next phases come from there. v1 can be shown informally as soon as it works, without waiting for the other two. The order in which everything ships, including the releases between these versions, is in the [roadmap](#13-roadmap).
 
-### v1: inventory core
+### v1: inventory core (released in v0.1.0)
+
+Everything below shipped in v0.1.0 except physical counts, which are still pending.
 
 - Organizations and sites.
 - Users with a role and a site.
@@ -104,7 +106,7 @@ The three versions together make the full MVP. Then it is shown to customers, wh
 ## 5. Out of scope
 
 - **WMS**: picking, packing, dispatch routes and outbound orders to customers. Trazo is an IMS: it says what there is, where, and who moved it.
-- Fine-grained locations (aisle, level, position) beyond the per-shelf location field. It stays as a possible extra.
+- Full WMS location logic (slotting, putaway rules, pick paths). Trazo only adds a location tree that says where each thing is: see [hierarchical locations](#hierarchical-locations).
 - Accounting, purchase orders and invoicing.
 
 ## 6. Data model
@@ -396,17 +398,72 @@ Requirements of the kiosk flow:
 
 ## 13. Roadmap
 
-1. Initial migration (tables in section 6) and Docker Compose working.
-2. `products` queries with sqlc.
-3. Products end to end: create, list, search, detail (API + screen).
-4. Movements with a transaction and idempotency.
-5. Sites, users and per-site permissions.
-6. Recording by QR and kiosk.
-7. Minimum stock alerts and WebSocket.
-8. Labels in PDF.
-9. Physical counts and a differences report.
+### Done in v0.1.0
+
+The v1 core, released on 2026-12-31:
+
+- [x] Initial migration (tables in section 6) and Docker Compose working.
+- [x] `products` queries with sqlc.
+- [x] Products end to end: create, list, search, detail (API + screen).
+- [x] Movements with a transaction and idempotency.
+- [x] Sites, users and per-site permissions.
+- [x] Recording by QR and kiosk.
+- [x] Minimum stock alerts and WebSocket.
+- [x] Labels in PDF.
+- [ ] Physical counts and a differences report (still pending).
+
+### Next, in this order
+
+Each step ships as the next minor version (v0.2.0, v0.3.0, …). v1.0.0 is the MVP deployed with a real customer.
+
+1. **v0.2.0, visual design.** A design system (tokens as CSS variables, base components) and the screens redesigned on it. The design direction comes from Kevin; the logic stays in hooks so the screens can change without touching it.
+2. **Security hardening.**
+   - Rate limit per IP, with the counters stored in Postgres so it works with several copies of the API (the login limit moves there too).
+   - CSRF protection by checking the `Origin` header on every request that changes data.
+   - Sessions with an idle timeout and renewal, revoked when the password changes, plus "sign out everywhere".
+   - Security headers: CSP, HSTS and `X-Frame-Options`.
+   - A sign-in audit log (who, when, from where, success or failure).
+   - Later: TOTP two-factor sign-in and password reset by email.
+3. **Hierarchical locations.** The location tree described below.
+4. **v2, assisted recording** (section 4).
+5. **v3, 3D viewer and comments** (section 4).
 
 Each step is split into small GitHub issues, with a clear definition of "done".
+
+### Hierarchical locations
+
+Today a location is a free text field on `stock_levels` (for example `C0706`). This step turns it into a tree, so Trazo knows exactly where each thing is inside a site. It is the basic idea of a WMS (where is each thing) without picking, waves or dispatch.
+
+- **A tree with levels each organization sets.** Site → Zone → Rack → Level → Bin, for example Main site → Warehouse → Rack 02 → Level 1 → Bin 03. Not every organization uses every level: a barbershop may only need Site → Rack.
+- **A generated full code.** Each node has a short code and Trazo builds the full path, for example `SP-BOD-E02-N1-C03`. The same code shows on the label, on screen and in reports.
+- **Stock lives at the lowest location.** A stock level becomes product + location + quantity. The site comes from walking up the tree, so totals per site keep working. Existing `stock_levels` are migrated: each site gets a root node, and each distinct free text location becomes a node under it.
+- **A relocation movement.** A new movement type `relocation` moves stock from one location to another inside the same site. It is neither an in nor an out, and it keeps the history complete.
+- **A QR label per bin.** Bin labels come from the same labels generator. The operator scans the bin, then the product, and Trazo records exactly where it went.
+- **A tree view.** The product screen shows "12 in SP > Warehouse > E02 > C03", and the tree can be browsed to see what each rack holds.
+
+Data model sketch:
+
+```sql
+CREATE TABLE locations (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id     uuid NOT NULL REFERENCES organizations(id),
+    site_id    uuid NOT NULL,                -- the root of the branch, kept for fast filters
+    parent_id  uuid REFERENCES locations(id), -- NULL only for the site's root node
+    type       text NOT NULL,                -- zone, rack, level, bin… from the org's level list
+    code       text NOT NULL,                -- short code, e.g. E02
+    path       text NOT NULL,                -- stored full path, e.g. SP-BOD-E02-N1-C03
+    active     boolean NOT NULL DEFAULT true,
+    UNIQUE (org_id, parent_id, code)
+);
+```
+
+To decide when the step starts:
+
+- `ltree` or a materialized path in plain `text` for `path`.
+- Where the level list per organization lives (a table or a setting in `jsonb`).
+- Whether stock may sit on any node or only on leaves.
+- What happens to the stored paths when a node is renamed or moved.
+- Whether `stock_levels` gets a `location_id` column or is replaced by a new table.
 
 ## 14. Decisions
 
@@ -433,6 +490,7 @@ Each step is split into small GitHub issues, with a clear definition of "done".
 | Measurements from the attributes, not from the 3D | A scan's measurements are not reliable; the entered ones are |
 | The operator confirms what the OCR reads | OCR makes mistakes; bad data in an inventory is expensive |
 | IMS, not WMS | Keep the scope focused on consumables traceability |
+| Locations as a tree, without WMS logic | Plants and small warehouses need to know which bin holds what; slotting and pick paths are a different product |
 | Migrations with `goose` | A single file per migration with its Up and its Down; sqlc reads it directly and it runs with `go run` without installing anything |
 | Composite foreign keys with `org_id` | The database prevents mixing two organizations' data even if the code has a bug |
 | Email unique across all of Trazo | The login is just email + password, without a "company code". A person at two companies uses two emails |
