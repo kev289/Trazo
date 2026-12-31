@@ -10,6 +10,7 @@ import (
 
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/platform/httpjson"
+	"github.com/kev289/trazo/api/internal/sites"
 )
 
 type Handler struct {
@@ -89,6 +90,8 @@ func respondError(w http.ResponseWriter, err error) {
 		httpjson.WriteError(w, http.StatusConflict, "email_in_use", err.Error())
 	case errors.Is(err, auth.ErrDuplicateBadge):
 		httpjson.WriteError(w, http.StatusConflict, "duplicate_badge", err.Error())
+	case errors.Is(err, sites.ErrInactive):
+		httpjson.WriteError(w, http.StatusConflict, "site_inactive", err.Error())
 	case errors.Is(err, auth.ErrSiteNotFound):
 		httpjson.WriteError(w, http.StatusBadRequest, "site_not_found", err.Error())
 	default:

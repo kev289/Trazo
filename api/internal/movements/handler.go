@@ -204,6 +204,8 @@ func respondError(w http.ResponseWriter, err error) {
 		httpjson.WriteError(w, http.StatusBadRequest, "product_not_found", err.Error())
 	case errors.Is(err, ErrSiteNotFound):
 		httpjson.WriteError(w, http.StatusBadRequest, "site_not_found", err.Error())
+	case errors.Is(err, ErrSiteInactive):
+		httpjson.WriteError(w, http.StatusConflict, "site_inactive", err.Error())
 	case errors.Is(err, ErrSiteNotAllowed):
 		httpjson.WriteError(w, http.StatusForbidden, "site_not_allowed", err.Error())
 	case errors.Is(err, ErrAdminOnly):

@@ -20,8 +20,8 @@ VALUES (
     '00000000-0000-0000-0000-000000000001',
     'Fasteners',
     '[
-      {"key": "diameter_mm", "label": "Diameter", "type": "number", "required": true},
-      {"key": "length_mm",   "label": "Length",   "type": "number", "required": true},
+      {"key": "diameter_mm", "label": "Diameter", "type": "number", "unit": "mm", "required": true},
+      {"key": "length_mm",   "label": "Length",   "type": "number", "unit": "mm", "required": true},
       {"key": "thread",      "label": "Thread",   "type": "option", "options": ["standard", "reverse"]},
       {"key": "head",        "label": "Head",     "type": "option", "options": ["hex", "allen", "phillips", "flat"]}
     ]'

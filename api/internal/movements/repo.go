@@ -13,6 +13,8 @@ package movements
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
+	"github.com/kev289/trazo/api/internal/sites"
 )
 
 // Repo saves and reads movements. It receives the pool (and not only the
@@ -39,6 +42,15 @@ func (r *Repo) Record(ctx context.Context, orgID uuid.UUID, m newMovement) (Resu
 	var res Result
 	err := db.InTx(ctx, r.pool, func(tx pgx.Tx) error {
 		q := r.q.WithTx(tx)
+
+		// Lock the site first (FOR SHARE) so nobody deactivates it while this
+		// movement is being written. An inactive site only matters for a new
+		// movement: a retry of one recorded before the site was closed still
+		// gets its original answer.
+		inactive, err := lockSites(ctx, q, orgID, m.SiteID)
+		if err != nil {
+			return err
+		}
 
 		row, err := q.InsertMovement(ctx, sqlcdb.InsertMovementParams{
 			OrgID:          orgID,
@@ -60,6 +72,9 @@ func (r *Repo) Record(ctx context.Context, orgID uuid.UUID, m newMovement) (Resu
 		if err != nil {
 			return translateError(err)
 		}
+		if inactive {
+			return ErrSiteInactive
+		}
 
 		stock, err := applyStockChange(ctx, q, orgID, m.ProductID, m.SiteID, m.Quantity)
 		if err != nil {
@@ -73,6 +88,26 @@ func (r *Repo) Record(ctx context.Context, orgID uuid.UUID, m newMovement) (Resu
 		return Result{}, r.withAvailable(ctx, orgID, m.ProductID, m.SiteID, err)
 	}
 	return res, nil
+}
+
+// lockSites locks the sites of a movement with FOR SHARE until the
+// transaction ends (see sites.CheckActive) and says whether any of them is
+// inactive. They are locked in a fixed order (lowest id first), like the stock
+// rows of a transfer. A site that does not exist is ErrSiteNotFound.
+func lockSites(ctx context.Context, q *sqlcdb.Queries, orgID uuid.UUID, ids ...uuid.UUID) (inactive bool, err error) {
+	ordered := slices.Clone(ids)
+	slices.SortFunc(ordered, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	for _, id := range slices.Compact(ordered) {
+		switch err := sites.CheckActive(ctx, q, orgID, id); {
+		case errors.Is(err, sites.ErrInactive):
+			inactive = true
+		case errors.Is(err, sites.ErrNotFound):
+			return false, ErrSiteNotFound
+		case err != nil:
+			return false, err
+		}
+	}
+	return inactive, nil
 }
 
 // applyStockChange adds delta to the stock of the product at the site and
@@ -126,6 +161,11 @@ func (r *Repo) Transfer(ctx context.Context, orgID uuid.UUID, t newTransfer) (Tr
 	err := db.InTx(ctx, r.pool, func(tx pgx.Tx) error {
 		q := r.q.WithTx(tx)
 
+		inactive, err := lockSites(ctx, q, orgID, t.FromSiteID, t.ToSiteID)
+		if err != nil {
+			return err
+		}
+
 		outRow, err := q.InsertMovement(ctx, sqlcdb.InsertMovementParams{
 			OrgID:          orgID,
 			ProductID:      t.ProductID,
@@ -143,6 +183,9 @@ func (r *Repo) Transfer(ctx context.Context, orgID uuid.UUID, t newTransfer) (Tr
 		}
 		if err != nil {
 			return translateError(err)
+		}
+		if inactive {
+			return ErrSiteInactive
 		}
 
 		inRow, err := q.InsertMovement(ctx, sqlcdb.InsertMovementParams{

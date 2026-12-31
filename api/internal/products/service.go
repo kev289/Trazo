@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/kev289/trazo/api/internal/categories"
 )
 
 // Errors the service can return. The handler turns them into HTTP codes with
@@ -179,8 +181,14 @@ func (s *Service) validate(ctx context.Context, orgID uuid.UUID, in ProductInput
 		fields["attributes"] = "must_be_object" // for example {"diameter_mm": 6}
 	}
 
+	// A product without a category cannot carry attributes: there is no
+	// template that says which ones are valid.
+	if in.CategoryID == nil && len(attributes) > 0 {
+		fields["attributes"] = "attributes_without_category"
+	}
+
 	// If the product has a category, its attributes are checked against that
-	// category's schema.
+	// category's template (the rules live in the categories module).
 	if in.CategoryID != nil && attributes != nil {
 		schema, err := s.repo.CategorySchema(ctx, orgID, *in.CategoryID)
 		switch {
@@ -189,7 +197,7 @@ func (s *Service) validate(ctx context.Context, orgID uuid.UUID, in ProductInput
 		case err != nil:
 			return in, err // database error: not the caller's fault
 		default:
-			for field, problem := range validateAttributes(schema, attributes) {
+			for field, problem := range categories.ValidateAttributes(schema, attributes) {
 				fields["attributes."+field] = problem
 			}
 		}
