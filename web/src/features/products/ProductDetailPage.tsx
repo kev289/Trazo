@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { stockStatus, useProduct } from './api'
+import { MovementHistory } from '../movements/MovementHistory'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { isApiError } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
@@ -43,9 +44,14 @@ export function ProductDetailPage() {
           <p className="mono text-muted">{p.sku}</p>
           <h1>{p.name}</h1>
         </div>
-        <Link to={`/products/${p.id}/edit`} className="btn">
-          {t('common.edit')}
-        </Link>
+        <div className="page-header__actions">
+          <Link to={`/products/${p.id}/edit`} className="btn">
+            {t('common.edit')}
+          </Link>
+          <Link to={`/movements?product=${p.id}`} className="btn btn--primary">
+            {t('products.detail.recordMovement')}
+          </Link>
+        </div>
       </header>
 
       {alert && (
@@ -118,6 +124,10 @@ export function ProductDetailPage() {
             </table>
           )}
         </section>
+      </div>
+
+      <div className="section-gap">
+        <MovementHistory productId={p.id} />
       </div>
     </>
   )

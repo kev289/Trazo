@@ -5,6 +5,7 @@ import { Layout } from './components/Layout'
 import { LoginPage } from './features/auth/LoginPage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { SignupPage } from './features/auth/SignupPage'
+import { MovementsPage } from './features/movements/MovementsPage'
 import { ProductDetailPage } from './features/products/ProductDetailPage'
 import { ProductFormPage } from './features/products/ProductFormPage'
 import { ProductsPage } from './features/products/ProductsPage'
@@ -26,11 +27,11 @@ export default function App() {
           <Route path="/products/new" element={<ProductFormPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
           <Route path="/products/:id/edit" element={<ProductFormPage />} />
+          <Route path="/movements" element={<MovementsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
 
           {/* Dock sections that are not built yet. */}
           <Route path="/home" element={<ComingSoon title={t('nav.home')} text={t('comingSoon.home')} />} />
-          <Route path="/movements" element={<ComingSoon title={t('nav.movements')} text={t('comingSoon.movements')} />} />
           <Route path="/scan" element={<ComingSoon title={t('nav.scan')} text={t('comingSoon.scan')} />} />
           <Route path="/alerts" element={<ComingSoon title={t('nav.alerts')} text={t('comingSoon.alerts')} />} />
         </Route>

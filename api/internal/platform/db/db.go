@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -35,5 +36,26 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// TODO(movements): add a transaction helper here when the movements module
-// needs it (movement + stock level together).
+// InTx runs fn inside a transaction: if fn returns nil it commits, and if fn
+// returns an error (or panics) it rolls everything back. That way a module
+// never forgets the Rollback or commits half of its writes.
+//
+//	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+//	    q := queries.WithTx(tx)
+//	    // ... several writes that must all happen, or none ...
+//	    return nil
+//	})
+func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	// Rollback after a Commit does nothing, so it is safe to always defer it.
+	// It also covers a panic inside fn.
+	defer tx.Rollback(ctx)
+
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
