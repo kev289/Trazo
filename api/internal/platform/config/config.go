@@ -3,7 +3,9 @@ package config
 
 import (
 	"errors"
+	"net/url"
 	"os"
+	"strings"
 )
 
 // Config has everything the API needs to know about the environment it runs in.
@@ -16,6 +18,12 @@ type Config struct {
 	//   - the session cookie goes without Secure, so it works with http://localhost
 	// It is off by default, so that hole does not exist in production.
 	DevMode bool
+
+	// AppURL is the public address of the web app, without a trailing slash
+	// (TRAZO_APP_URL). It goes inside the QR of every printed label, so in
+	// production it must be the real domain: a label printed with the wrong
+	// one points nowhere. By default, the Vite dev server.
+	AppURL string
 }
 
 // Load reads the environment variables. It returns an error if something
@@ -25,12 +33,19 @@ func Load() (Config, error) {
 		Port:        os.Getenv("PORT"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		DevMode:     os.Getenv("TRAZO_DEV_MODE") == "true",
+		AppURL:      strings.TrimRight(os.Getenv("TRAZO_APP_URL"), "/"),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("the DATABASE_URL environment variable is missing (see api/.env.example)")
+	}
+	if cfg.AppURL == "" {
+		cfg.AppURL = "http://localhost:5173"
+	}
+	if u, err := url.Parse(cfg.AppURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Config{}, errors.New("TRAZO_APP_URL must be an absolute address such as https://app.example.com")
 	}
 	return cfg, nil
 }
