@@ -12,6 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearSiteMinStock = `-- name: ClearSiteMinStock :exec
+UPDATE stock_levels SET min_quantity = NULL
+WHERE org_id = $1 AND product_id = $2 AND site_id = $3
+`
+
+type ClearSiteMinStockParams struct {
+	OrgID     uuid.UUID
+	ProductID uuid.UUID
+	SiteID    uuid.UUID
+}
+
+// Goes back to the product's minimum at that site.
+func (q *Queries) ClearSiteMinStock(ctx context.Context, arg ClearSiteMinStockParams) error {
+	_, err := q.db.Exec(ctx, clearSiteMinStock, arg.OrgID, arg.ProductID, arg.SiteID)
+	return err
+}
+
 const createProduct = `-- name: CreateProduct :one
 
 INSERT INTO products (
@@ -185,9 +202,12 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]P
 }
 
 const productStockLevels = `-- name: ProductStockLevels :many
-SELECT sl.site_id, s.name AS site_name, sl.quantity, sl.location, sl.updated_at
+SELECT sl.site_id, s.name AS site_name, sl.quantity, sl.location, sl.updated_at,
+       sl.min_quantity AS site_min_stock,
+       coalesce(sl.min_quantity, p.min_stock)::numeric AS min_stock
 FROM stock_levels sl
 JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id
+JOIN products p ON p.org_id = sl.org_id AND p.id = sl.product_id
 WHERE sl.org_id = $1 AND sl.product_id = $2
 ORDER BY s.name COLLATE natural_sort
 `
@@ -198,14 +218,18 @@ type ProductStockLevelsParams struct {
 }
 
 type ProductStockLevelsRow struct {
-	SiteID    uuid.UUID
-	SiteName  string
-	Quantity  float64
-	Location  *string
-	UpdatedAt time.Time
+	SiteID       uuid.UUID
+	SiteName     string
+	Quantity     float64
+	Location     *string
+	UpdatedAt    time.Time
+	SiteMinStock *float64
+	MinStock     float64
 }
 
 // How much of the product there is at each site (for the detail view).
+// site_min_stock is the minimum set for that site (null = none), and
+// min_stock the one that applies: the site's, or else the product's.
 func (q *Queries) ProductStockLevels(ctx context.Context, arg ProductStockLevelsParams) ([]ProductStockLevelsRow, error) {
 	rows, err := q.db.Query(ctx, productStockLevels, arg.OrgID, arg.ProductID)
 	if err != nil {
@@ -221,6 +245,8 @@ func (q *Queries) ProductStockLevels(ctx context.Context, arg ProductStockLevels
 			&i.Quantity,
 			&i.Location,
 			&i.UpdatedAt,
+			&i.SiteMinStock,
+			&i.MinStock,
 		); err != nil {
 			return nil, err
 		}
@@ -329,6 +355,56 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSiteMinStock = `-- name: SetSiteMinStock :one
+INSERT INTO stock_levels (org_id, product_id, site_id, quantity, min_quantity)
+SELECT $1, $2, s.id, 0, $3
+FROM sites s
+WHERE s.org_id = $1 AND s.id = $4 AND s.active
+ON CONFLICT (product_id, site_id) DO UPDATE SET min_quantity = EXCLUDED.min_quantity
+RETURNING site_id
+`
+
+type SetSiteMinStockParams struct {
+	OrgID       uuid.UUID
+	ProductID   uuid.UUID
+	MinQuantity *float64
+	SiteID      uuid.UUID
+}
+
+// Sets the minimum of a product at one site. If the product never reached
+// the site, its stock row is created with 0: that is not a movement, it only
+// says "this site should keep this much". Only an active site of the same
+// organization takes a minimum; with any other site no row is returned.
+func (q *Queries) SetSiteMinStock(ctx context.Context, arg SetSiteMinStockParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, setSiteMinStock,
+		arg.OrgID,
+		arg.ProductID,
+		arg.MinQuantity,
+		arg.SiteID,
+	)
+	var site_id uuid.UUID
+	err := row.Scan(&site_id)
+	return site_id, err
+}
+
+const siteActive = `-- name: SiteActive :one
+SELECT active FROM sites WHERE org_id = $1 AND id = $2
+`
+
+type SiteActiveParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// Whether a site of the organization exists and is active (to tell the
+// caller why SetSiteMinStock returned nothing).
+func (q *Queries) SiteActive(ctx context.Context, arg SiteActiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, siteActive, arg.OrgID, arg.ID)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
 }
 
 const updateProduct = `-- name: UpdateProduct :one

@@ -108,14 +108,50 @@ func (r *Repo) StockLevels(ctx context.Context, orgID, productID uuid.UUID) ([]S
 	levels := make([]StockLevel, 0, len(rows))
 	for _, row := range rows {
 		levels = append(levels, StockLevel{
-			SiteID:    row.SiteID,
-			SiteName:  row.SiteName,
-			Quantity:  row.Quantity,
-			Location:  row.Location,
-			UpdatedAt: row.UpdatedAt,
+			SiteID:       row.SiteID,
+			SiteName:     row.SiteName,
+			Quantity:     row.Quantity,
+			Location:     row.Location,
+			UpdatedAt:    row.UpdatedAt,
+			SiteMinStock: row.SiteMinStock,
+			MinStock:     row.MinStock,
 		})
 	}
 	return levels, nil
+}
+
+// SetSiteMinStock sets (min != nil) or clears (min == nil) the minimum of a
+// product at one site. The product must belong to the organization; the site
+// must belong to it too and, to set a minimum, be active.
+func (r *Repo) SetSiteMinStock(ctx context.Context, orgID, productID, siteID uuid.UUID, min *float64) error {
+	if _, err := r.Get(ctx, orgID, productID); err != nil {
+		return err
+	}
+	active, err := r.q.SiteActive(ctx, sqlcdb.SiteActiveParams{OrgID: orgID, ID: siteID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSiteNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	if min == nil {
+		return r.q.ClearSiteMinStock(ctx, sqlcdb.ClearSiteMinStockParams{OrgID: orgID, ProductID: productID, SiteID: siteID})
+	}
+	if !active {
+		return ErrSiteInactive
+	}
+	_, err = r.q.SetSiteMinStock(ctx, sqlcdb.SetSiteMinStockParams{
+		OrgID:       orgID,
+		ProductID:   productID,
+		SiteID:      siteID,
+		MinQuantity: min,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The site was deactivated right after the check above.
+		return ErrSiteInactive
+	}
+	return err
 }
 
 func (r *Repo) CategorySchema(ctx context.Context, orgID, categoryID uuid.UUID) ([]categories.Field, error) {

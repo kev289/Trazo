@@ -56,7 +56,7 @@ func Exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 
 // orgTables lists the tables that hold an organization's rows, children
 // first, because nothing is deleted in cascade.
-var orgTables = []string{"sessions", "movements", "stock_levels", "products", "categories", "users", "sites"}
+var orgTables = []string{"sessions", "stock_alerts", "movements", "stock_levels", "products", "categories", "users", "sites"}
 
 // DeleteOrgsOnCleanup deletes every row of the given organizations when the
 // test ends, pass or fail. Each test makes its own organizations with random

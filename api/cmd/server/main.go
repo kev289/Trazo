@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/kev289/trazo/api/internal/alerts"
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/categories"
 	"github.com/kev289/trazo/api/internal/labels"
@@ -70,6 +72,16 @@ func main() {
 	movements.NewHandler(movements.NewService(movements.NewRepo(pool))).Register(protected)
 	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
 
+	// Minimum stock alerts: the routes, plus the worker and its listener in
+	// the background (see internal/alerts). NopNotifier: no live notices yet;
+	// the WebSocket hub can implement alerts.Notifier and go here.
+	alertsRepo := alerts.NewRepo(pool)
+	alerts.NewHandler(alerts.NewService(alertsRepo)).Register(protected)
+	alertsWorker := alerts.NewWorker(alertsRepo, alerts.NopNotifier{}, alerts.Config{})
+	var background sync.WaitGroup
+	background.Go(func() { alertsWorker.Run(ctx) })
+	background.Go(func() { alerts.NewListener(pool).Listen(ctx, alertsWorker.Signal, alertsWorker.RequestSweep) })
+
 	// "/" catches everything that did not match a more specific public route.
 	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.DevMode).Require(protected))
 
@@ -97,4 +109,7 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("error while shutting down: %v", err)
 	}
+	// ctx is already canceled, so the alerts worker and listener are stopping;
+	// wait for them before the pool closes (defer pool.Close above).
+	background.Wait()
 }

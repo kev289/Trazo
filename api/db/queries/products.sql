@@ -104,9 +104,36 @@ WHERE org_id = @org_id AND id = @id
 RETURNING *;
 
 -- How much of the product there is at each site (for the detail view).
+-- site_min_stock is the minimum set for that site (null = none), and
+-- min_stock the one that applies: the site's, or else the product's.
 -- name: ProductStockLevels :many
-SELECT sl.site_id, s.name AS site_name, sl.quantity, sl.location, sl.updated_at
+SELECT sl.site_id, s.name AS site_name, sl.quantity, sl.location, sl.updated_at,
+       sl.min_quantity AS site_min_stock,
+       coalesce(sl.min_quantity, p.min_stock)::numeric AS min_stock
 FROM stock_levels sl
 JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id
+JOIN products p ON p.org_id = sl.org_id AND p.id = sl.product_id
 WHERE sl.org_id = @org_id AND sl.product_id = @product_id
 ORDER BY s.name COLLATE natural_sort;
+
+-- Sets the minimum of a product at one site. If the product never reached
+-- the site, its stock row is created with 0: that is not a movement, it only
+-- says "this site should keep this much". Only an active site of the same
+-- organization takes a minimum; with any other site no row is returned.
+-- name: SetSiteMinStock :one
+INSERT INTO stock_levels (org_id, product_id, site_id, quantity, min_quantity)
+SELECT @org_id, @product_id, s.id, 0, @min_quantity
+FROM sites s
+WHERE s.org_id = @org_id AND s.id = @site_id AND s.active
+ON CONFLICT (product_id, site_id) DO UPDATE SET min_quantity = EXCLUDED.min_quantity
+RETURNING site_id;
+
+-- Goes back to the product's minimum at that site.
+-- name: ClearSiteMinStock :exec
+UPDATE stock_levels SET min_quantity = NULL
+WHERE org_id = @org_id AND product_id = @product_id AND site_id = @site_id;
+
+-- Whether a site of the organization exists and is active (to tell the
+-- caller why SetSiteMinStock returned nothing).
+-- name: SiteActive :one
+SELECT active FROM sites WHERE org_id = @org_id AND id = @id;

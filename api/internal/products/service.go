@@ -25,6 +25,8 @@ var (
 	ErrDuplicateSKU     = errors.New("a product with that SKU already exists")
 	ErrDuplicateBarcode = errors.New("a product with that barcode already exists")
 	ErrCategoryNotFound = errors.New("the category does not exist")
+	ErrSiteNotFound     = errors.New("the site does not exist")
+	ErrSiteInactive     = errors.New("the site is inactive")
 )
 
 // ValidationError gathers every invalid field at once, so the caller can fix
@@ -58,12 +60,24 @@ type Product struct {
 }
 
 // StockLevel is how much of a product there is at a site.
+//
+// SiteMinStock is the minimum set for this site (null = none). MinStock is
+// the one that applies: the site's, or else the product's min_stock. The
+// alerts worker uses the same rule (see internal/alerts).
 type StockLevel struct {
-	SiteID    uuid.UUID `json:"site_id"`
-	SiteName  string    `json:"site_name"`
-	Quantity  float64   `json:"quantity"`
-	Location  *string   `json:"location"`
-	UpdatedAt time.Time `json:"updated_at"`
+	SiteID       uuid.UUID `json:"site_id"`
+	SiteName     string    `json:"site_name"`
+	Quantity     float64   `json:"quantity"`
+	Location     *string   `json:"location"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	SiteMinStock *float64  `json:"site_min_stock"`
+	MinStock     float64   `json:"min_stock"`
+}
+
+// SiteMinStockInput is the body of PUT /products/{id}/sites/{site_id}/min-stock.
+// null goes back to the product's minimum.
+type SiteMinStockInput struct {
+	MinStock *float64 `json:"min_stock"`
 }
 
 // Detail is a product with its stock per site (GET /products/{id}).
@@ -129,6 +143,18 @@ func (s *Service) Detail(ctx context.Context, orgID, id uuid.UUID) (Detail, erro
 		return Detail{}, err
 	}
 	return Detail{Product: p, StockLevels: levels}, nil
+}
+
+// SetSiteMinStock sets or clears the minimum of a product at one site and
+// returns the product's detail with it.
+func (s *Service) SetSiteMinStock(ctx context.Context, orgID, productID, siteID uuid.UUID, in SiteMinStockInput) (Detail, error) {
+	if in.MinStock != nil && *in.MinStock < 0 {
+		return Detail{}, &ValidationError{Fields: map[string]string{"min_stock": "negative"}}
+	}
+	if err := s.repo.SetSiteMinStock(ctx, orgID, productID, siteID, in.MinStock); err != nil {
+		return Detail{}, err
+	}
+	return s.Detail(ctx, orgID, productID)
 }
 
 // ByCode looks up an exact SKU or barcode (kiosk scanner).
