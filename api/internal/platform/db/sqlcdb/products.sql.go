@@ -154,30 +154,87 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 }
 
 const listProducts = `-- name: ListProducts :many
-SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at FROM products
-WHERE org_id = $1
-ORDER BY name COLLATE natural_sort, id
-LIMIT $2 OFFSET $3
+
+SELECT p.id, p.org_id, p.category_id, p.sku, p.name, p.unit, p.attributes, p.min_stock, p.supplier, p.barcode, p.created_at, st.stock, st.stock_state
+FROM products p
+CROSS JOIN LATERAL (
+    SELECT agg.stock,
+           (CASE WHEN agg.stock <= 0 THEN 'out' WHEN agg.any_low THEN 'low' ELSE 'ok' END)::text AS stock_state
+    FROM (
+        SELECT coalesce(sum(sl.quantity), 0)::numeric AS stock,
+               coalesce(bool_or(stock_below_minimum(sl.quantity, coalesce(sl.min_quantity, p.min_stock), s.active)), false)::boolean AS any_low
+        FROM stock_levels sl
+        JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id AND s.active
+        WHERE sl.org_id = p.org_id AND sl.product_id = p.id
+          AND ($1::uuid IS NULL OR sl.site_id = $1::uuid)
+    ) agg
+) st
+WHERE p.org_id = $2
+  AND ($3::uuid IS NULL OR p.category_id = $3::uuid)
+  AND ($4::text IS NULL OR st.stock_state = $4::text)
+ORDER BY p.name COLLATE natural_sort, p.id
+LIMIT $5 OFFSET $6
 `
 
 type ListProductsParams struct {
-	OrgID     uuid.UUID
-	RowLimit  int32
-	RowOffset int32
+	SiteID     *uuid.UUID
+	OrgID      uuid.UUID
+	CategoryID *uuid.UUID
+	StockState *string
+	RowLimit   int32
+	RowOffset  int32
 }
 
+type ListProductsRow struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	CategoryID *uuid.UUID
+	Sku        string
+	Name       string
+	Unit       string
+	Attributes []byte
+	MinStock   float64
+	Supplier   *string
+	Barcode    *string
+	CreatedAt  time.Time
+	Stock      float64
+	StockState string
+}
+
+// The list and the search share the same filters and the same stock columns:
+//
+//	site_id     (optional) the stock is counted at that site only; without it,
+//	            across every active site.
+//	category_id (optional) only that category.
+//	stock_state (optional) 'out', 'low' or 'ok':
+//	  out -> the stock in scope is 0 or less
+//	  low -> not out, and some active site in scope is at or below its
+//	         minimum (stock_below_minimum, migration 0006: the same rule as
+//	         the alerts, so both screens always agree)
+//	  ok  -> neither
+//
+// The LATERAL subquery runs once per product: it sums the product's stock
+// in scope and works out its state, so WHERE can filter by it before
+// LIMIT/OFFSET and the pages stay right.
 // Simple pagination with LIMIT and OFFSET. natural_sort (migration 0005) puts
 // "Screw M6" before "Screw M10". The id at the end of ORDER BY keeps the order
 // stable even if two products have the same name.
-func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]Product, error) {
-	rows, err := q.db.Query(ctx, listProducts, arg.OrgID, arg.RowLimit, arg.RowOffset)
+func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error) {
+	rows, err := q.db.Query(ctx, listProducts,
+		arg.SiteID,
+		arg.OrgID,
+		arg.CategoryID,
+		arg.StockState,
+		arg.RowLimit,
+		arg.RowOffset,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Product
+	var items []ListProductsRow
 	for rows.Next() {
-		var i Product
+		var i ListProductsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrgID,
@@ -190,6 +247,8 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]P
 			&i.Supplier,
 			&i.Barcode,
 			&i.CreatedAt,
+			&i.Stock,
+			&i.StockState,
 		); err != nil {
 			return nil, err
 		}
@@ -258,35 +317,116 @@ func (q *Queries) ProductStockLevels(ctx context.Context, arg ProductStockLevels
 	return items, nil
 }
 
+const productsStockBySite = `-- name: ProductsStockBySite :many
+SELECT sl.product_id, sl.site_id, s.name AS site_name, sl.quantity
+FROM stock_levels sl
+JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id AND s.active
+WHERE sl.org_id = $1 AND sl.product_id = ANY($2::uuid[])
+ORDER BY s.name COLLATE natural_sort, s.id
+`
+
+type ProductsStockBySiteParams struct {
+	OrgID      uuid.UUID
+	ProductIds []uuid.UUID
+}
+
+type ProductsStockBySiteRow struct {
+	ProductID uuid.UUID
+	SiteID    uuid.UUID
+	SiteName  string
+	Quantity  float64
+}
+
+// The stock of a page of products at each active site, for the "By site"
+// column of the list.
+func (q *Queries) ProductsStockBySite(ctx context.Context, arg ProductsStockBySiteParams) ([]ProductsStockBySiteRow, error) {
+	rows, err := q.db.Query(ctx, productsStockBySite, arg.OrgID, arg.ProductIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProductsStockBySiteRow
+	for rows.Next() {
+		var i ProductsStockBySiteRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.SiteID,
+			&i.SiteName,
+			&i.Quantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchProducts = `-- name: SearchProducts :many
-SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at FROM products
-WHERE org_id = $1
+SELECT p.id, p.org_id, p.category_id, p.sku, p.name, p.unit, p.attributes, p.min_stock, p.supplier, p.barcode, p.created_at, st.stock, st.stock_state
+FROM products p
+CROSS JOIN LATERAL (
+    SELECT agg.stock,
+           (CASE WHEN agg.stock <= 0 THEN 'out' WHEN agg.any_low THEN 'low' ELSE 'ok' END)::text AS stock_state
+    FROM (
+        SELECT coalesce(sum(sl.quantity), 0)::numeric AS stock,
+               coalesce(bool_or(stock_below_minimum(sl.quantity, coalesce(sl.min_quantity, p.min_stock), s.active)), false)::boolean AS any_low
+        FROM stock_levels sl
+        JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id AND s.active
+        WHERE sl.org_id = p.org_id AND sl.product_id = p.id
+          AND ($1::uuid IS NULL OR sl.site_id = $1::uuid)
+    ) agg
+) st
+WHERE p.org_id = $2
+  AND ($3::uuid IS NULL OR p.category_id = $3::uuid)
+  AND ($4::text IS NULL OR st.stock_state = $4::text)
   AND (
-       word_similarity($2::text, name) >= 0.3
-    OR word_similarity($2::text, sku) >= 0.3
-    OR name ILIKE '%' || $2::text || '%'
-    OR sku ILIKE '%' || $2::text || '%'
-    OR barcode = $2::text
+       word_similarity($5::text, p.name) >= 0.3
+    OR word_similarity($5::text, p.sku) >= 0.3
+    OR p.name ILIKE '%' || $5::text || '%'
+    OR p.sku ILIKE '%' || $5::text || '%'
+    OR p.barcode = $5::text
   )
 ORDER BY
   CASE
-    WHEN lower(sku) = lower($2::text) OR barcode = $2::text THEN 0
-    WHEN name ~* ('(^|[^[:alnum:]])' || regexp_replace($2::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])')
-      OR sku ~* ('(^|[^[:alnum:]])' || regexp_replace($2::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])') THEN 1
-    WHEN name ILIKE '%' || $2::text || '%' OR sku ILIKE '%' || $2::text || '%' THEN 2
+    WHEN lower(p.sku) = lower($5::text) OR p.barcode = $5::text THEN 0
+    WHEN p.name ~* ('(^|[^[:alnum:]])' || regexp_replace($5::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])')
+      OR p.sku ~* ('(^|[^[:alnum:]])' || regexp_replace($5::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])') THEN 1
+    WHEN p.name ILIKE '%' || $5::text || '%' OR p.sku ILIKE '%' || $5::text || '%' THEN 2
     ELSE 3
   END,
-  greatest(word_similarity($2::text, name), word_similarity($2::text, sku)) DESC,
-  name COLLATE natural_sort,
-  id
-LIMIT $3 OFFSET $4
+  greatest(word_similarity($5::text, p.name), word_similarity($5::text, p.sku)) DESC,
+  p.name COLLATE natural_sort,
+  p.id
+LIMIT $6 OFFSET $7
 `
 
 type SearchProductsParams struct {
-	OrgID     uuid.UUID
-	Q         string
-	RowLimit  int32
-	RowOffset int32
+	SiteID     *uuid.UUID
+	OrgID      uuid.UUID
+	CategoryID *uuid.UUID
+	StockState *string
+	Q          string
+	RowLimit   int32
+	RowOffset  int32
+}
+
+type SearchProductsRow struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	CategoryID *uuid.UUID
+	Sku        string
+	Name       string
+	Unit       string
+	Attributes []byte
+	MinStock   float64
+	Supplier   *string
+	Barcode    *string
+	CreatedAt  time.Time
+	Stock      float64
+	StockState string
 }
 
 // Fuzzy search with pg_trgm (tolerates typos), ordered by relevance.
@@ -320,9 +460,12 @@ type SearchProductsParams struct {
 // space (a "." or "(" in a reference must not act as regex syntax), and
 // wraps it: (^|[^[:alnum:]]) q ($|[^[:digit:]]). ~* is a case-insensitive
 // regex match.
-func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) ([]Product, error) {
+func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) ([]SearchProductsRow, error) {
 	rows, err := q.db.Query(ctx, searchProducts,
+		arg.SiteID,
 		arg.OrgID,
+		arg.CategoryID,
+		arg.StockState,
 		arg.Q,
 		arg.RowLimit,
 		arg.RowOffset,
@@ -331,9 +474,9 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Product
+	var items []SearchProductsRow
 	for rows.Next() {
-		var i Product
+		var i SearchProductsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrgID,
@@ -346,6 +489,8 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 			&i.Supplier,
 			&i.Barcode,
 			&i.CreatedAt,
+			&i.Stock,
+			&i.StockState,
 		); err != nil {
 			return nil, err
 		}

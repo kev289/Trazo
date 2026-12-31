@@ -4,11 +4,15 @@ import { Link, useNavigate } from 'react-router'
 import { useAlerts } from '../alerts/api'
 import { useSession } from '../auth/api'
 import { useHistory } from '../movements/api'
+import { useMovementPanel } from '../movements/MovementPanel'
+import { useCurrentSite } from '../sites/currentSite'
 import { findByCode } from '../products/api'
+import { KioskIcon, PlusIcon } from '../../components/Icons'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { isApiError } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
 import { formatDateTime, formatNumber } from '../../lib/format'
+import { useFullscreen } from '../../lib/useFullscreen'
 
 // How many rows each list on the home screen shows before "See all".
 const SHOWN = 5
@@ -21,12 +25,16 @@ export function HomePage() {
   const navigate = useNavigate()
   const session = useSession()
   const alerts = useAlerts()
-  const history = useHistory({ page: 1 })
+  const current = useCurrentSite()
+  const panel = useMovementPanel()
+  const fullscreen = useFullscreen()
+  const history = useHistory({ page: 1, siteId: current.siteId ?? undefined })
   const [text, setText] = useState('')
   const [notice, setNotice] = useState('')
 
   const profile = session.data
-  const place = profile?.site?.name ?? profile?.organization.name ?? ''
+  // The title is the site on screen; with every site, the company.
+  const place = current.site?.name ?? profile?.organization.name ?? ''
   const active = alerts.data?.active ?? 0
 
   // Same as the products search: an exact SKU or barcode opens the product;
@@ -77,11 +85,15 @@ export function HomePage() {
       )}
 
       <div className="home-actions">
-        <Link to="/movements" className="btn btn--primary">
+        <button type="button" className="btn btn--primary" onClick={() => panel.open()}>
+          <PlusIcon />
           {t('home.record')}
-        </Link>
-        <Link to="/scan" className="btn">
-          {t('home.openScanner')}
+        </button>
+        {/* Full screen is asked for on the press itself: the browser only
+            allows it right after a gesture. */}
+        <Link to="/kiosk" className="btn" onClick={() => void fullscreen.enter()}>
+          <KioskIcon />
+          {t('home.openKiosk')}
         </Link>
       </div>
 

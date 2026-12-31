@@ -4,6 +4,8 @@ import { useRecordMovement, useTransfer, type MovementType } from './api'
 import { useSession } from '../auth/api'
 import { findByCode, useProduct } from '../products/api'
 import { useSites } from '../sites/api'
+import { useCurrentSite } from '../sites/currentSite'
+import { MinusIcon, PlusIcon } from '../../components/Icons'
 import { ApiError, isApiError } from '../../lib/api'
 import { errorMessage, fieldErrorMessage } from '../../lib/errors'
 import { formatNumber } from '../../lib/format'
@@ -18,26 +20,39 @@ import { newIdempotencyKey } from '../../lib/idempotency'
 //   3. The person types the quantity and presses Enter: the movement is saved
 //      and focus goes back to the code field for the next one.
 // The movement type is a group of radio buttons, so the arrow keys change it.
+//
+// It is drawn in two places: inside the side panel (variant "panel", opened
+// from any screen with useMovementPanel) and, for tests and older links, as a
+// card. In the panel, onSaved receives the confirmation and the panel closes.
 
 type Props = {
   // When the form opens from a product's page, that product is already chosen.
   initialProductId?: string
+  // The type chosen when it opens (the kiosk's Entry and Exit buttons).
+  initialType?: MovementType
+  // Called with the confirmation text after a movement is saved. Without it,
+  // the form shows the confirmation itself and stays open for the next one.
+  onSaved?: (text: string) => void
+  variant?: 'card' | 'panel'
 }
 
 type Notice = { kind: 'ok' | 'error'; text: string }
 
-export function MovementForm({ initialProductId = '' }: Props) {
+export function MovementForm({ initialProductId = '', initialType = 'out', onSaved, variant = 'card' }: Props) {
   const { t } = useTranslation()
   const session = useSession()
   const sites = useSites()
   const record = useRecordMovement()
   const transfer = useTransfer()
+  const current = useCurrentSite()
 
   const profile = session.data
   const isAdmin = profile?.user.role === 'admin'
-  const ownSiteId = profile?.user.site_id ?? ''
+  // The movement goes to the current site by default: the operator's own
+  // site, or the one an admin picked in the site selector.
+  const ownSiteId = current.siteId ?? profile?.user.site_id ?? ''
 
-  const [type, setType] = useState<MovementType>('out')
+  const [type, setType] = useState<MovementType>(initialType)
   const [code, setCode] = useState('')
   const [productId, setProductId] = useState(initialProductId)
   const [quantity, setQuantity] = useState('')
@@ -59,6 +74,12 @@ export function MovementForm({ initialProductId = '' }: Props) {
     if (!siteId && ownSiteId) setSiteId(ownSiteId)
   }, [ownSiteId])
 
+  // In the panel with a product already chosen, the quantity is the first
+  // thing to type.
+  useEffect(() => {
+    if (variant === 'panel' && initialProductId) quantityInput.current?.focus()
+  }, [])
+
   const product = useProduct(productId)
 
   // The idempotency key. A new one is made whenever the movement changes, and
@@ -73,6 +94,7 @@ export function MovementForm({ initialProductId = '' }: Props) {
   const operatorSite = !isAdmin
   const stockHere = product.data?.stock_levels.find((level) => level.site_id === siteId)?.quantity ?? 0
   const saving = record.isPending || transfer.isPending
+  const after = stockAfter(type, stockHere, quantity)
 
   // Enter in the code field: find the product by its exact SKU or barcode.
   async function lookUp(e: KeyboardEvent<HTMLInputElement>) {
@@ -165,6 +187,10 @@ export function MovementForm({ initialProductId = '' }: Props) {
         if (res.replayed) text += ' ' + t('movements.form.replayed')
       }
 
+      if (onSaved) {
+        onSaved(text)
+        return
+      }
       setNotice({ kind: 'ok', text })
       setQuantity('')
       setNote('')
@@ -214,8 +240,13 @@ export function MovementForm({ initialProductId = '' }: Props) {
   const types: MovementType[] = isAdmin ? ['out', 'in', 'transfer', 'adjustment'] : ['out', 'in', 'transfer']
 
   return (
-    <form className="card movement-form" onSubmit={onSubmit} noValidate aria-label={t('movements.form.title')}>
-      <h2>{t('movements.form.title')}</h2>
+    <form
+      className={variant === 'panel' ? 'movement-form movement-form--panel' : 'card movement-form'}
+      onSubmit={onSubmit}
+      noValidate
+      aria-label={t('movements.form.title')}
+    >
+      {variant === 'card' && <h2>{t('movements.form.title')}</h2>}
 
       <fieldset className="segmented">
         <legend className="sr-only">{t('movements.form.type')}</legend>
@@ -277,16 +308,34 @@ export function MovementForm({ initialProductId = '' }: Props) {
           <label htmlFor="movement-quantity">
             {type === 'adjustment' ? t('movements.form.adjustmentQuantity') : t('movements.form.quantity')}
           </label>
-          <input
-            id="movement-quantity"
-            ref={quantityInput}
-            inputMode="decimal"
-            autoComplete="off"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            aria-invalid={errors.quantity ? true : undefined}
-            aria-describedby="movement-quantity-message"
-          />
+          <div className="stepper">
+            <button
+              type="button"
+              className="stepper__button"
+              aria-label={t('movements.form.minusOne')}
+              onClick={() => setQuantity(step(quantity, -1, type))}
+            >
+              <MinusIcon />
+            </button>
+            <input
+              id="movement-quantity"
+              ref={quantityInput}
+              inputMode="decimal"
+              autoComplete="off"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              aria-invalid={errors.quantity ? true : undefined}
+              aria-describedby="movement-quantity-message"
+            />
+            <button
+              type="button"
+              className="stepper__button"
+              aria-label={t('movements.form.plusOne')}
+              onClick={() => setQuantity(step(quantity, 1, type))}
+            >
+              <PlusIcon />
+            </button>
+          </div>
           <p id="movement-quantity-message" className={errors.quantity ? 'field__error' : 'field__hint'}>
             {errors.quantity ?? (type === 'adjustment' ? t('movements.form.adjustmentHint') : product.data?.unit ?? '')}
           </p>
@@ -361,6 +410,15 @@ export function MovementForm({ initialProductId = '' }: Props) {
         </p>
       )}
 
+      {productId && product.data && siteId && after !== null && (
+        <p className="movement-form__after">
+          <span>{t('movements.form.after')}</span>
+          <b className="num">
+            {formatNumber(after)} {product.data.unit}
+          </b>
+        </p>
+      )}
+
       <div className="form__actions">
         <button type="submit" className="btn btn--primary" disabled={saving}>
           {saving ? t('movements.form.saving') : t('movements.form.submit', { type: t(`movements.types.${type}`) })}
@@ -368,6 +426,27 @@ export function MovementForm({ initialProductId = '' }: Props) {
       </div>
     </form>
   )
+}
+
+// stockAfter is what will be left at the origin site after the movement, or
+// null while the quantity is not a number yet.
+export function stockAfter(type: MovementType, stock: number, quantity: string): number | null {
+  const text = quantity.trim().replace(',', '.')
+  if (!text) return null
+  const n = Number(text)
+  if (Number.isNaN(n)) return null
+  if (type === 'in') return stock + n
+  if (type === 'adjustment') return stock + n
+  return stock - n // out and transfer take from the origin
+}
+
+// step adds or takes one from the quantity typed. Only an adjustment can go
+// below 1 (it carries its sign).
+export function step(quantity: string, by: 1 | -1, type: MovementType): string {
+  const n = Number(quantity.trim().replace(',', '.')) || 0
+  const next = n + by
+  if (type !== 'adjustment' && next < 1) return '1'
+  return String(next)
 }
 
 // signed shows +5 or -3, in the number format of the active language.

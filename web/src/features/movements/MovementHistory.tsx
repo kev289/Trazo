@@ -4,11 +4,13 @@ import { Link } from 'react-router'
 import { dayRange, useHistory, type HistoryItem } from './api'
 import { signed } from './MovementForm'
 import { useSession } from '../auth/api'
-import { useSites } from '../sites/api'
+import { useCurrentSite } from '../sites/currentSite'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { currentLanguage } from '../../i18n'
 
 // The history of movements, newest first, with filters by site and dates.
+// The site filter is the current site of the site selector: changing it here
+// changes it everywhere, so the screens never disagree on which site is shown.
 // With productId it shows only that product (the product's page uses it).
 
 const DATE_LOCALES = { es: 'es-CO', en: 'en-US' } as const
@@ -16,10 +18,11 @@ const DATE_LOCALES = { es: 'es-CO', en: 'en-US' } as const
 export function MovementHistory({ productId }: { productId?: string }) {
   const { t } = useTranslation()
   const session = useSession()
-  const sites = useSites()
+  const current = useCurrentSite()
   const isAdmin = session.data?.user.role === 'admin'
-
-  const [siteId, setSiteId] = useState('')
+  // An operator's history is already their site's (the API sees to it).
+  const siteId = isAdmin ? (current.siteId ?? '') : ''
+  const setSiteId = (id: string) => current.setSite(id || null)
   const [fromDay, setFromDay] = useState('')
   const [toDay, setToDay] = useState('')
   const [page, setPage] = useState(1)
@@ -50,7 +53,7 @@ export function MovementHistory({ productId }: { productId?: string }) {
             <label htmlFor="history-site">{t('movements.history.site')}</label>
             <select id="history-site" value={siteId} onChange={(e) => change(setSiteId)(e.target.value)}>
               <option value="">{t('movements.history.allSites')}</option>
-              {sites.data?.map((s) => (
+              {current.sites.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

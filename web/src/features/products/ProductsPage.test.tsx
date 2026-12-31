@@ -2,13 +2,13 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { ProductsPage } from './ProductsPage'
-import { mockApi, renderWithProviders, screw } from '../../test/utils'
+import { mockApi, renderWithProviders, screw, screwItem } from '../../test/utils'
 
 describe('ProductsPage', () => {
   it('searches with what is typed, tolerating typos on the API side', async () => {
     const { calls } = mockApi({
       'GET /products': ({ url }) => ({
-        body: { products: url.searchParams.get('q') ? [screw] : [], page: 1, limit: 25 },
+        body: { products: url.searchParams.get('q') ? [screwItem] : [], page: 1, limit: 25 },
       }),
     })
     renderWithProviders(<ProductsPage />, { route: '/products', path: '/products' })

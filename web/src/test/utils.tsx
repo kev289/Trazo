@@ -5,9 +5,10 @@ import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { vi } from 'vitest'
 import type { Profile } from '../features/auth/api'
+import { MovementPanelProvider } from '../features/movements/MovementPanel'
 
 // renderWithProviders draws a component the way the app does: with a
-// TanStack Query client and a router. Each test gets a new QueryClient, so
+// TanStack Query client, a router and the movement side panel. Each test gets a new QueryClient, so
 // no cache leaks from one test to the next.
 export function renderWithProviders(ui: ReactElement, { route = '/', path = '*' } = {}) {
   const queryClient = new QueryClient({
@@ -17,10 +18,12 @@ export function renderWithProviders(ui: ReactElement, { route = '/', path = '*' 
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route path={path} element={ui} />
-          <Route path="/products/:id" element={<p>product page</p>} />
-        </Routes>
+        <MovementPanelProvider>
+          <Routes>
+            <Route path={path} element={ui} />
+            <Route path="/products/:id" element={<p>product page</p>} />
+          </Routes>
+        </MovementPanelProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -87,6 +90,14 @@ export const screw = {
   supplier: null,
   barcode: '7701234567890',
   created_at: '2026-12-01T00:00:00Z',
+}
+
+// The same product as a row of GET /products, with its stock.
+export const screwItem = {
+  ...screw,
+  stock: 12,
+  stock_state: 'ok' as const,
+  stock_by_site: [{ site_id: SITE_A, site_name: 'Bodega central', quantity: 12 }],
 }
 
 export const screwDetail = {

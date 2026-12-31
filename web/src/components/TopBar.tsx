@@ -4,9 +4,10 @@ import type { LiveStatus as Status } from '../features/live/useLiveUpdates'
 import { currentLanguage, setLanguage } from '../i18n'
 import { setTheme, useTheme } from '../lib/theme'
 import { MoonIcon, SunIcon } from './Icons'
+import { SiteSelector } from './SiteSelector'
 
 // TopBar sits at the top right, beside the dock: the live connection sign,
-// the language (ES / EN) and the light / dark theme.
+// the language (ES / EN), the light / dark theme and the current site.
 export function TopBar({ live }: { live: Status }) {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -33,6 +34,7 @@ export function TopBar({ live }: { live: Status }) {
       >
         {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
       </button>
+      <SiteSelector />
     </div>
   )
 }

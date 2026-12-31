@@ -4,6 +4,7 @@ import { stockStatus, useProduct } from './api'
 import { formatAttribute } from './attributes'
 import { useCategories } from '../categories/api'
 import { MovementHistory } from '../movements/MovementHistory'
+import { useMovementPanel } from '../movements/MovementPanel'
 import { SiteMinStockForm } from './SiteMinStockForm'
 import { useIsAdmin } from '../../components/AdminOnly'
 import { ErrorWithRetry, Loading } from '../../components/Status'
@@ -17,6 +18,7 @@ export function ProductDetailPage() {
   const query = useProduct(id)
   const categories = useCategories()
   const isAdmin = useIsAdmin()
+  const panel = useMovementPanel()
 
   if (query.isPending) return <Loading text={t('products.loadingOne')} />
   if (query.isError) {
@@ -68,9 +70,9 @@ export function ProductDetailPage() {
           <Link to={`/labels?product=${p.id}`} className="btn">
             {t('products.detail.printLabel')}
           </Link>
-          <Link to={`/movements?product=${p.id}`} className="btn btn--primary">
+          <button type="button" className="btn btn--primary" onClick={() => panel.open({ productId: p.id })}>
             {t('products.detail.recordMovement')}
-          </Link>
+          </button>
         </div>
       </header>
 

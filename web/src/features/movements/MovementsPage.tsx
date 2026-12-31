@@ -1,26 +1,38 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { MovementForm } from './MovementForm'
 import { MovementHistory } from './MovementHistory'
+import { useMovementPanel } from './MovementPanel'
+import { PlusIcon } from '../../components/Icons'
 
-// /movements: record a movement on top and see the history below.
-// /movements?product=<id> opens the form with that product already chosen
-// (the "Record movement" button on a product's page goes here).
+// /movements: the history, and a button that opens the side panel to record
+// a movement.
+// /movements?product=<id> opens the panel with that product already chosen
+// (a scan with the "movement" target and the label's QR come here) and shows
+// only that product's history.
 export function MovementsPage() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
   const productId = params.get('product') ?? undefined
+  const panel = useMovementPanel()
+
+  useEffect(() => {
+    if (productId) panel.open({ productId })
+    // Only when the product in the URL changes, not on every render.
+  }, [productId])
 
   return (
     <>
       <header className="page-header">
         <h1>{t('movements.title')}</h1>
+        <div className="page-header__actions">
+          <button type="button" className="btn btn--primary" onClick={() => panel.open({ productId })}>
+            <PlusIcon />
+            {t('movements.form.title')}
+          </button>
+        </div>
       </header>
-      <div className="stack">
-        {/* key: if the product in the URL changes, the form starts over. */}
-        <MovementForm key={productId ?? 'any'} initialProductId={productId} />
-        <MovementHistory productId={productId} />
-      </div>
+      <MovementHistory productId={productId} />
     </>
   )
 }
