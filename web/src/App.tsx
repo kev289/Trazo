@@ -13,6 +13,7 @@ import { ProductDetailPage } from './features/products/ProductDetailPage'
 import { ProductFormPage } from './features/products/ProductFormPage'
 import { ProductsPage } from './features/products/ProductsPage'
 import { LabelsPage } from './features/labels/LabelsPage'
+import { AlertsPage } from './features/alerts/AlertsPage'
 import { QrRedirect } from './features/scanner/QrRedirect'
 import { ScannerPage } from './features/scanner/ScannerPage'
 import { SettingsPage } from './features/settings/SettingsPage'
@@ -44,10 +45,10 @@ export default function App() {
           <Route path="/settings/categories/new" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
           <Route path="/settings/categories/:id" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
           <Route path="/settings/sites" element={<AdminOnly><SitesPage /></AdminOnly>} />
+          <Route path="/alerts" element={<AlertsPage />} />
 
           {/* Dock sections that are not built yet. */}
           <Route path="/home" element={<ComingSoon title={t('nav.home')} text={t('comingSoon.home')} />} />
-          <Route path="/alerts" element={<ComingSoon title={t('nav.alerts')} text={t('comingSoon.alerts')} />} />
         </Route>
       </Route>
 

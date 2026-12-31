@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, NavLink } from 'react-router'
 import { Logo } from './Logo'
 import { AlertsIcon, HomeIcon, MovementsIcon, ProductsIcon, ScanIcon, SettingsIcon } from './Icons'
+import { useAlerts } from '../features/alerts/api'
 
 // Navigation dock, like the macOS Dock but on top and floating.
 //
@@ -15,7 +16,8 @@ const BASE = 42
 const MAX = 68
 const RADIUS = 120 // at this distance (px) from the mouse the icon stops growing
 
-type Item = { path: string; label: string; icon: ReactNode }
+// badge: a count shown on the icon (the alerts nobody has seen yet).
+type Item = { path: string; label: string; icon: ReactNode; badge?: number; ariaLabel?: string }
 
 // sizeFor gives an icon's size according to its distance from the mouse.
 //   distance 0      -> 68 px
@@ -31,6 +33,7 @@ export function Dock() {
   const { t } = useTranslation()
   const dock = useRef<HTMLElement>(null)
   const frame = useRef(0)
+  const unseen = useAlerts().data?.unacknowledged ?? 0
 
   // The labels come from i18n, so the list is built on each render: when the
   // language changes, the dock shows the new names.
@@ -39,7 +42,13 @@ export function Dock() {
     { path: '/products', label: t('nav.products'), icon: <ProductsIcon /> },
     { path: '/movements', label: t('nav.movements'), icon: <MovementsIcon /> },
     { path: '/scan', label: t('nav.scan'), icon: <ScanIcon /> },
-    { path: '/alerts', label: t('nav.alerts'), icon: <AlertsIcon /> },
+    {
+      path: '/alerts',
+      label: t('nav.alerts'),
+      icon: <AlertsIcon />,
+      badge: unseen,
+      ariaLabel: unseen > 0 ? t('nav.alertsWithCount', { count: unseen }) : undefined,
+    },
   ]
   const settings: Item = { path: '/settings', label: t('nav.settings'), icon: <SettingsIcon /> }
 
@@ -104,8 +113,13 @@ export function Dock() {
 function DockItem({ item }: { item: Item }) {
   return (
     // NavLink puts the "active" class on the current section (teal dot).
-    <NavLink to={item.path} className="dock__item" data-magnify aria-label={item.label}>
+    <NavLink to={item.path} className="dock__item" data-magnify aria-label={item.ariaLabel ?? item.label}>
       <span className="dock__icon">{item.icon}</span>
+      {item.badge ? (
+        <span className="dock__badge" aria-hidden="true">
+          {item.badge > 99 ? '99+' : item.badge}
+        </span>
+      ) : null}
       <span className="dock__label" aria-hidden="true">
         {item.label}
       </span>
