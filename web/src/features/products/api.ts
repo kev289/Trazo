@@ -68,10 +68,13 @@ export function useProducts(q: string, page: number) {
   })
 }
 
+// With an empty id the query waits (enabled: false): the movements form uses
+// it before a product has been scanned.
 export function useProduct(id: string) {
   return useQuery({
     queryKey: productKeys.detail(id),
     queryFn: () => api<ProductDetail>(`/products/${id}`),
+    enabled: id !== '',
   })
 }
 
