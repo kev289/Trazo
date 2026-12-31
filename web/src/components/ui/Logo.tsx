@@ -7,6 +7,10 @@ import { cx } from '@/lib/ui'
 // Intro animation: the posts rise and the shelves arrive wavy and straighten
 // out (the messy thing that ends up in order). It plays only once per browser
 // session, and never if the person asked for reduced motion.
+//
+// The colors are tokens, so they follow the theme: the square of the icon takes
+// the text color and its "t" the background one (black and white in light mode,
+// the other way round in dark mode). The shelf is teal in both.
 
 // The five letters of "trazo" (Space Grotesk Bold converted to outlines).
 const LETTERS = [
@@ -98,15 +102,15 @@ export function Logo({ variant, className, title = 'Trazo' }: Props) {
       role="img"
       aria-label={title}
     >
-      {variant === 'icon' && <rect x="0.5" y="0.5" width="99" height="99" rx="22" fill="#0b0b0b" />}
+      {variant === 'icon' && <rect x="0.5" y="0.5" width="99" height="99" rx="22" className="fill-fg" />}
 
-      <g fill={variant === 'icon' ? '#ffffff' : 'currentColor'}>
+      <g className={variant === 'icon' ? 'fill-bg' : 'fill-current'}>
         {(variant === 'full' ? LETTERS : [T]).map((letter) => (
           <path key={letter.transform} transform={letter.transform} d={letter.d} />
         ))}
       </g>
 
-      <g fill="none" stroke="#14B8A6" strokeWidth={m.stroke} strokeLinecap="round" strokeLinejoin="round">
+      <g fill="none" className="stroke-accent" strokeWidth={m.stroke} strokeLinecap="round" strokeLinejoin="round">
         {/* The posts rise from below (animate-rise, styles.css); the shelves
             are animated just below with SVG. */}
         <path className={cx(post, animate && 'animate-rise')} d={`M${m.x1} ${m.bottom}V${m.top}`} />
