@@ -18,7 +18,7 @@ La especificación completa (alcance por versiones, modelo de datos, arquitectur
 | API | Go, `net/http` de la librería estándar |
 | Base de datos | PostgreSQL con `pg_trgm` y `pgvector` |
 | Consultas | `sqlc` (SQL a código Go tipado) |
-| Frontend | React + Vite + TanStack Query |
+| Frontend | React + Vite + TypeScript + TanStack Query + React Router, CSS propio |
 | Entorno local | Docker Compose |
 
 ## Arquitectura
@@ -59,7 +59,11 @@ trazo/
 │   │   └── queries/              # SQL que lee sqlc
 │   └── sqlc.yaml
 ├── web/
-│   └── src/features/             # productos, movimientos, escaner
+│   └── src/
+│       ├── lib/api.ts            # cliente HTTP (fetch + errores de la API)
+│       ├── components/           # Dock, Logo, Layout, Campo, estados de carga y error
+│       ├── features/             # auth, productos, movimientos, escaner
+│       └── styles.css            # paleta y estilos
 └── docker-compose.yml            # Postgres con pg_trgm y pgvector
 ```
 
@@ -85,11 +89,14 @@ go run ./cmd/server
 export TRAZO_TEST_DATABASE_URL="$DATABASE_URL"
 go test ./...
 
-# Frontend
+# Frontend (con la API corriendo en :8080)
 cd ../web
 npm install
 npm run dev
+# http://localhost:5173
 ```
+
+En desarrollo, Vite reenvía `/api/*` a la API (`/api/productos` → `localhost:8080/productos`). Así el navegador ve el front y la API como un mismo sitio y la cookie de sesión funciona sin configurar CORS.
 
 ## Login y sesiones
 
@@ -111,4 +118,4 @@ curl -b cookies.txt localhost:8080/me
 
 ## Estado
 
-En construcción. Listos: migraciones, productos, login multiempresa y gestión de usuarios. Siguen movimientos, sedes y el frontend.
+En construcción. Listos: migraciones, productos, login multiempresa, gestión de usuarios y el frontend base (login, registro y productos). Siguen movimientos y sedes.
