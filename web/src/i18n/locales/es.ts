@@ -26,6 +26,9 @@ export const es = {
     en: 'English',
     switchTo: 'Cambiar a {{language}}',
   },
+  userMenu: {
+    label: 'Tu cuenta: {{who}}',
+  },
   theme: {
     toDark: 'Cambiar a modo oscuro',
     toLight: 'Cambiar a modo claro',

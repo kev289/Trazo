@@ -5,10 +5,12 @@ import { currentLanguage, setLanguage } from '../i18n'
 import { setTheme, useTheme } from '../lib/theme'
 import { MoonIcon, SunIcon } from './Icons'
 import { SiteSelector } from './SiteSelector'
+import { UserMenu } from './UserMenu'
 import { ui } from '../lib/ui'
 
 // TopBar sits at the top right, beside the dock: the live connection sign,
-// the language (ES / EN), the light / dark theme and the current site.
+// the language (ES / EN), the light / dark theme, the current site and the
+// user menu.
 export function TopBar({ live }: { live: Status }) {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -36,6 +38,7 @@ export function TopBar({ live }: { live: Status }) {
         {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
       </button>
       <SiteSelector />
+      <UserMenu />
     </div>
   )
 }

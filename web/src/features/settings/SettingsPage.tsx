@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
-import { useLogout, useSession } from '../auth/api'
+import { Link } from 'react-router'
+import { useSession } from '../auth/api'
+import { useSignOut } from '../auth/useSignOut'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { cx, ui } from '../../lib/ui'
 
@@ -9,12 +10,7 @@ import { cx, ui } from '../../lib/ui'
 export function SettingsPage() {
   const { t } = useTranslation()
   const { data: profile } = useSession()
-  const logout = useLogout()
-  const navigate = useNavigate()
-
-  function signOut() {
-    logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })
-  }
+  const { signOut, pending } = useSignOut()
 
   return (
     <>
@@ -38,8 +34,8 @@ export function SettingsPage() {
             <dd>{t(`settings.roles.${profile.user.role}`)}</dd>
           </dl>
           <div className={ui.formActions}>
-            <button type="button" className={ui.button()} onClick={signOut} disabled={logout.isPending}>
-              {logout.isPending ? t('settings.loggingOut') : t('settings.logout')}
+            <button type="button" className={ui.button()} onClick={signOut} disabled={pending}>
+              {pending ? t('settings.loggingOut') : t('settings.logout')}
             </button>
           </div>
         </section>
