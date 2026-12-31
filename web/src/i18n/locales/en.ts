@@ -15,6 +15,11 @@ export const en: Translations = {
     es: 'Español',
     en: 'English',
   },
+  live: {
+    connecting: 'Connecting…',
+    live: 'Live',
+    reconnecting: 'Reconnecting…',
+  },
   nav: {
     label: 'Main',
     logoHome: 'Trazo, go home',
