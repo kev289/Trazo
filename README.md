@@ -197,6 +197,15 @@ Each label has a **QR** with the product's link, a **Code 128** barcode of its S
 curl -b cookies.txt "localhost:8080/labels?products=…" -o labels.pdf
 ```
 
+## Live stock
+
+Every open screen of an organization updates by itself when someone records a movement or a transfer: the product's stock and the history refresh without reloading. A small sign at the top right says "Live" or "Reconnecting…".
+
+- `GET /ws` opens a WebSocket (it needs the session cookie). The server only sends; each message is `{"type": "stock.changed", "data": {"product_id": "…", "type": "out", "levels": [{"site_id": "…", "quantity": 8}]}}`.
+- Events go only to the same organization, only after the movement is saved, and never for a retry with the same idempotency key.
+- In production `TRAZO_APP_URL` must be the real domain here too: the socket only accepts browsers coming from that host.
+- How it works and what comes next (several API copies with Postgres `LISTEN/NOTIFY`): see "Live stock" in [docs/tech-stack.md](docs/tech-stack.md).
+
 ## Errors and translations
 
 Every API error has the same shape:
@@ -209,7 +218,7 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen, minimum stock alerts (per site, with a background worker) and the frontend (sign-in, sign-up, products, movements, labels, scan, alerts, categories, sites and settings) in Spanish and English. Next up: WebSockets.
+Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen, live stock over WebSockets, minimum stock alerts (per site, with a background worker) and the frontend (sign-in, sign-up, products, movements, labels, scan, alerts, categories, sites and settings) in Spanish and English. Next up: physical counts and the security hardening branch.
 
 ## License
 

@@ -17,6 +17,11 @@ export const es = {
     es: 'Español',
     en: 'English',
   },
+  live: {
+    connecting: 'Conectando…',
+    live: 'En vivo',
+    reconnecting: 'Reconectando…',
+  },
   nav: {
     label: 'Principal',
     logoHome: 'Trazo, ir a inicio',

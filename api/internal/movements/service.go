@@ -27,6 +27,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kev289/trazo/api/internal/auth"
+	"github.com/kev289/trazo/api/internal/realtime"
 )
 
 // Movement types (the same as the CHECK on the movements table).
@@ -219,7 +220,8 @@ type newTransfer struct {
 
 // Service holds the business rules of movements.
 type Service struct {
-	store store
+	store  store
+	events realtime.Broadcaster // nil: no events (see PublishTo in events.go)
 }
 
 func NewService(repo *Repo) *Service {
@@ -287,7 +289,7 @@ func (s *Service) Record(ctx context.Context, orgID uuid.UUID, actor Actor, in M
 		quantity = -quantity // the database stores stock outs as negative
 	}
 
-	return s.store.Record(ctx, orgID, newMovement{
+	res, err := s.store.Record(ctx, orgID, newMovement{
 		ProductID:      in.ProductID,
 		SiteID:         *site,
 		UserID:         actor.UserID,
@@ -296,6 +298,16 @@ func (s *Service) Record(ctx context.Context, orgID uuid.UUID, actor Actor, in M
 		Note:           in.Note,
 		IdempotencyKey: in.IdempotencyKey,
 	})
+	if err == nil && !res.Replayed {
+		// The store has committed by now: the screens that refetch on this
+		// event will find the new stock.
+		s.publish(ctx, orgID, StockChanged{
+			ProductID: res.Movement.ProductID,
+			Type:      res.Movement.Type,
+			Levels:    []SiteStock{{SiteID: res.Movement.SiteID, Quantity: res.Stock}},
+		})
+	}
+	return res, err
 }
 
 // Transfer validates and records a transfer between two sites: an out at the
@@ -334,7 +346,7 @@ func (s *Service) Transfer(ctx context.Context, orgID uuid.UUID, actor Actor, in
 		return TransferResult{}, ErrSiteNotAllowed
 	}
 
-	return s.store.Transfer(ctx, orgID, newTransfer{
+	res, err := s.store.Transfer(ctx, orgID, newTransfer{
 		ProductID:      in.ProductID,
 		FromSiteID:     *from,
 		ToSiteID:       in.ToSiteID,
@@ -343,6 +355,18 @@ func (s *Service) Transfer(ctx context.Context, orgID uuid.UUID, actor Actor, in
 		Note:           in.Note,
 		IdempotencyKey: in.IdempotencyKey,
 	})
+	if err == nil && !res.Replayed {
+		// One event for both sites, so a screen refetches the product once.
+		s.publish(ctx, orgID, StockChanged{
+			ProductID: in.ProductID,
+			Type:      TypeTransfer,
+			Levels: []SiteStock{
+				{SiteID: *from, Quantity: res.FromStock},
+				{SiteID: in.ToSiteID, Quantity: res.ToStock},
+			},
+		})
+	}
+	return res, err
 }
 
 // List returns one page of the history. An operator only sees their own site.
