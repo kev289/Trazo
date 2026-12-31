@@ -15,6 +15,7 @@ import (
 
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/categories"
+	"github.com/kev289/trazo/api/internal/labels"
 	"github.com/kev289/trazo/api/internal/movements"
 	"github.com/kev289/trazo/api/internal/platform/config"
 	"github.com/kev289/trazo/api/internal/platform/db"
@@ -67,6 +68,7 @@ func main() {
 	sites.NewHandler(sites.NewService(sites.NewRepo(pool))).Register(protected)
 	categories.NewHandler(categories.NewService(categories.NewRepo(pool))).Register(protected)
 	movements.NewHandler(movements.NewService(movements.NewRepo(pool))).Register(protected)
+	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
 
 	// "/" catches everything that did not match a more specific public route.
 	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.DevMode).Require(protected))

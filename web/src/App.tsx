@@ -12,6 +12,9 @@ import { MovementsPage } from './features/movements/MovementsPage'
 import { ProductDetailPage } from './features/products/ProductDetailPage'
 import { ProductFormPage } from './features/products/ProductFormPage'
 import { ProductsPage } from './features/products/ProductsPage'
+import { LabelsPage } from './features/labels/LabelsPage'
+import { QrRedirect } from './features/scanner/QrRedirect'
+import { ScannerPage } from './features/scanner/ScannerPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { SitesPage } from './features/sites/SitesPage'
 
@@ -26,12 +29,16 @@ export default function App() {
       <Route path="/signup" element={<SignupPage />} />
 
       <Route element={<ProtectedRoute />}>
+        {/* The link inside the QR of a printed label. Keep it stable. */}
+        <Route path="/q/:id" element={<QrRedirect />} />
         <Route element={<Layout />}>
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/products/new" element={<ProductFormPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
           <Route path="/products/:id/edit" element={<ProductFormPage />} />
           <Route path="/movements" element={<MovementsPage />} />
+          <Route path="/scan" element={<ScannerPage />} />
+          <Route path="/labels" element={<LabelsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/categories" element={<AdminOnly><CategoriesPage /></AdminOnly>} />
           <Route path="/settings/categories/new" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
@@ -40,7 +47,6 @@ export default function App() {
 
           {/* Dock sections that are not built yet. */}
           <Route path="/home" element={<ComingSoon title={t('nav.home')} text={t('comingSoon.home')} />} />
-          <Route path="/scan" element={<ComingSoon title={t('nav.scan')} text={t('comingSoon.scan')} />} />
           <Route path="/alerts" element={<ComingSoon title={t('nav.alerts')} text={t('comingSoon.alerts')} />} />
         </Route>
       </Route>

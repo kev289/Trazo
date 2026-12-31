@@ -53,6 +53,7 @@ trazo/
 │   │   ├── movements/            # stock in/out, transfers and history
 │   │   ├── categories/           # categories and their attribute templates
 │   │   ├── sites/                # sites: add, rename, deactivate
+│   │   ├── labels/               # labels PDF: QR + Code 128 + text
 │   │   ├── alerts/worker.go      # minimum stock check
 │   │   ├── auth/                 # sign-up, login, sessions and middleware
 │   │   ├── users/                # user management (admin only)
@@ -88,6 +89,7 @@ go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 \
 # API (in development, with dev mode on; see "Login and sessions")
 export DATABASE_URL="postgres://trazo:trazo@localhost:5432/trazo?sslmode=disable"
 export TRAZO_DEV_MODE=true
+export TRAZO_APP_URL=http://localhost:5173   # goes inside the QR of the labels
 go run ./cmd/server
 # GET http://localhost:8080/health
 
@@ -153,6 +155,19 @@ curl -b cookies.txt -X POST localhost:8080/movements \
 - In the app they live in Settings (admin): Settings › Categories and Settings › Sites. The product form asks for the attributes of the chosen category.
 - Lists and search use natural order: "Screw M6" comes before "Screw M10". A search ranks an exact SKU or barcode first, then products where the text is a whole token ("M6" in "Screw M6x20", but not in "Screw M60").
 
+## Labels and scanning
+
+Each label has a **QR** with the product's link, a **Code 128** barcode of its SKU and the name in text (plus the location when printing a site).
+
+- `GET /labels?products=<id>,<id>` prints chosen products, `?category_id=` a category and `?site_id=` every product with stock at a site (category and site can go together). Optional: `layout=letter-2x5` (10 per sheet, the default) or `letter-3x10` (30 per sheet), and `start=` to begin at a free slot of a sheet already used. It answers a PDF; print it at 100% scale.
+- The QR holds `TRAZO_APP_URL/q/<product id>`. In production `TRAZO_APP_URL` must be the real domain, because printed labels keep it. `/q/<id>` is a route of the app that only redirects, so it can stay the same even if the pages move.
+- The **Scan** screen (`/scan`) takes a USB scanner (it types like a keyboard and presses Enter) or the camera. It finds the product by its link, SKU or barcode and opens the movements form or the product's page (the person chooses, and the choice is saved in the browser). Opening the QR with the phone's own camera goes to the same place.
+- The camera only works on `https://` or `localhost`. To try it from a phone in development you need https (for example a tunnel); over `http://192.168…` the browser does not give access to the camera.
+
+```bash
+curl -b cookies.txt "localhost:8080/labels?products=…" -o labels.pdf
+```
+
 ## Errors and translations
 
 Every API error has the same shape:
@@ -165,4 +180,4 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history) and the frontend (sign-in, sign-up, products, movements, categories, sites and settings) in Spanish and English. Next up: labels and scanning, minimum stock alerts and WebSockets.
+Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen and the frontend (sign-in, sign-up, products, movements, labels, scan, categories, sites and settings) in Spanish and English. Next up: minimum stock alerts and WebSockets.

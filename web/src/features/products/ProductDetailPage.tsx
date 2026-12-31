@@ -61,6 +61,9 @@ export function ProductDetailPage() {
           <Link to={`/products/${p.id}/edit`} className="btn">
             {t('common.edit')}
           </Link>
+          <Link to={`/labels?product=${p.id}`} className="btn">
+            {t('products.detail.printLabel')}
+          </Link>
           <Link to={`/movements?product=${p.id}`} className="btn btn--primary">
             {t('products.detail.recordMovement')}
           </Link>
