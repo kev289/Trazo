@@ -2,7 +2,7 @@
 // active ones (GET /sites); Settings lists them all, inactive included, and
 // lets an admin add, rename, deactivate and reactivate them.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../lib/api'
+import { api } from '@/lib/api'
 
 export type Site = { id: string; name: string; active: boolean; created_at: string }
 

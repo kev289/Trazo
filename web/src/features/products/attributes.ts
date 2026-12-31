@@ -4,8 +4,8 @@
 // Inputs always hold text, so the form keeps the attributes as strings
 // ("6", "hex") and turns them into the types the template asks for (6, "hex")
 // only when it saves.
-import type { TemplateField } from '../categories/api'
-import i18n from '../../i18n'
+import type { TemplateField } from '@/features/categories/api'
+import i18n from '@/i18n'
 
 export type AttributeValues = Record<string, string>
 

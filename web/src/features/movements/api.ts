@@ -1,8 +1,8 @@
 // Everything the frontend knows about the movements API: types, cache keys and
 // TanStack Query hooks.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../lib/api'
-import { productKeys } from '../products/api'
+import { api } from '@/lib/api'
+import { productKeys } from '@/features/products/api'
 
 export type MovementType = 'in' | 'out' | 'adjustment' | 'transfer'
 

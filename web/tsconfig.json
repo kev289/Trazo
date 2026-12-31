@@ -11,7 +11,11 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"],
     "noEmit": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@tests/*": ["./tests/*"]
+    },
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src", "tests"]
 }

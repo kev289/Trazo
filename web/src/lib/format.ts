@@ -1,4 +1,4 @@
-import { currentLanguage } from '../i18n'
+import { currentLanguage } from '@/i18n'
 
 // Number format for each language: 1500.5 is "1.500,5" in Colombia and
 // "1,500.5" in English.

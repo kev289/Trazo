@@ -65,15 +65,19 @@ trazo/
 │   │   └── seeds/                # sample data for development
 │   └── sqlc.yaml
 ├── web/
-│   └── src/
-│       ├── i18n/                 # i18n setup and the es / en texts
-│       ├── lib/                  # HTTP client, error messages, number format
-│       ├── components/           # Dock, Logo, Layout, Field, LanguageSwitcher, loading and error states
-│       ├── features/             # auth, products, categories, movements, sites, settings, scanner, alerts
-│       ├── test/                 # Vitest setup and helpers (fake API)
-│       └── styles.css            # design tokens and Tailwind's @theme
+│   ├── src/
+│   │   ├── components/layout/    # the frame of the app: dock, top bar, user menu
+│   │   ├── components/ui/        # pieces any screen uses: select, field, icons, states
+│   │   ├── features/             # one folder per topic (products, movements, sites...)
+│   │   ├── hooks/                # hooks shared by several features
+│   │   ├── lib/                  # HTTP client, error messages, formats, theme, class recipes
+│   │   ├── i18n/                 # i18n setup and the es / en texts
+│   │   └── styles.css            # design tokens and Tailwind's @theme
+│   └── tests/                    # Vitest tests, in the same folders as src/
 └── docker-compose.yml            # Postgres with pg_trgm and pgvector
 ```
+
+Inside a feature, `pages/` holds the screens of a route, `components/` the pieces they are made of and `hooks/` its hooks; the API calls (`api.ts`) and plain logic stay at the feature's root. Imports that leave a folder start with `@/` (`src/`) or `@tests/` (`tests/`).
 
 ## How to run it
 
@@ -114,7 +118,7 @@ npm test
 |------|-------|---------------------------------------|
 | Go unit tests | Next to the code: `api/internal/<module>/*_test.go` | `go test ./internal/...` |
 | Go integration tests | `api/tests/integration/<module>/`, split by topic; shared setup in `api/tests/integration/testutil/` | `TRAZO_TEST_DATABASE_URL=... go test ./tests/integration/...` (skipped without the variable) |
-| Frontend tests (Vitest) | Next to each screen: `web/src/**/*.test.ts(x)` | `npm test` |
+| Frontend tests (Vitest) | `web/tests/`, in the same folders as `web/src/` | `npm test` |
 | End-to-end (browser) | `web/e2e/`, when Playwright is added | not yet |
 
 `go test ./...` runs both kinds of Go tests, and `go test -race ./...` also looks for data races. Each integration test creates its own organization with random ids and deletes it at the end, so they can share the development database.

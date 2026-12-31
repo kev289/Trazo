@@ -24,6 +24,9 @@ export const en: Translations = {
     en: 'English',
     switchTo: 'Switch to {{language}}',
   },
+  userMenu: {
+    label: 'Your account: {{who}}',
+  },
   theme: {
     toDark: 'Switch to dark mode',
     toLight: 'Switch to light mode',

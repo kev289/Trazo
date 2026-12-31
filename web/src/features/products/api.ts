@@ -1,7 +1,7 @@
 // Everything the frontend knows about the products API: types, cache keys and
 // TanStack Query hooks.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../lib/api'
+import { api } from '@/lib/api'
 
 export type Product = {
   id: string
