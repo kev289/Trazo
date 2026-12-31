@@ -63,12 +63,27 @@ describe('MovementPanel', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Abrir' }))
     const dialog = screen.getByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByLabelText('Sede')).toHaveValue(SITE_B))
+    await waitFor(() => expect(within(dialog).getByLabelText('Sede')).toHaveTextContent('Planta norte'))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sumar uno' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar Entrada' }))
 
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
     expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ site_id: SITE_B, quantity: 1 })
+  })
+
+  it('keeps the panel open when Escape closes a list inside it', async () => {
+    apiFor('admin')
+    renderWithProviders(<Opener />)
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir' }))
+    const dialog = screen.getByRole('dialog')
+
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Sede' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('closes with Escape or the close button without saving', async () => {

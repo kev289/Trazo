@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { findByCode, PAGE_SIZE, useProducts, type ProductListItem } from './api'
@@ -124,14 +125,15 @@ export function ProductsPage() {
           <label htmlFor="filter-category" className="sr-only">
             {t('products.filters.category')}
           </label>
-          <select id="filter-category" value={filters.categoryId} onChange={(e) => filters.setCategory(e.target.value)}>
-            <option value="">{t('products.filters.allCategories')}</option>
-            {categories.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="filter-category"
+            value={filters.categoryId}
+            onChange={filters.setCategory}
+            options={[
+              { value: '', label: t('products.filters.allCategories') },
+              ...(categories.data ?? []).map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import { useRecordMovement, useTransfer, type MovementType } from './api'
 import { useSession } from '../auth/api'
@@ -348,19 +349,16 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
             // An operator always works at their own site: it is shown, not chosen.
             <input id="movement-site" value={profile?.site?.name ?? ''} readOnly />
           ) : (
-            <select
+            <Select
               id="movement-site"
               value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
+              onChange={setSiteId}
               aria-invalid={errors.site ? true : undefined}
-            >
-              <option value="">{t('movements.form.pickSite')}</option>
-              {sites.data?.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: t('movements.form.pickSite') },
+                ...(sites.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
           )}
           {errors.site && <p className={ui.fieldError}>{errors.site}</p>}
         </div>
@@ -368,21 +366,16 @@ export function MovementForm({ initialProductId = '', initialType = 'out', onSav
         {type === 'transfer' && (
           <div className={ui.field}>
             <label htmlFor="movement-to-site">{t('movements.form.toSite')}</label>
-            <select
+            <Select
               id="movement-to-site"
               value={toSiteId}
-              onChange={(e) => setToSiteId(e.target.value)}
+              onChange={setToSiteId}
               aria-invalid={errors.toSite ? true : undefined}
-            >
-              <option value="">{t('movements.form.pickSite')}</option>
-              {sites.data
-                ?.filter((s) => s.id !== siteId)
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-            </select>
+              options={[
+                { value: '', label: t('movements.form.pickSite') },
+                ...(sites.data ?? []).filter((s) => s.id !== siteId).map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
             {errors.toSite && <p className={ui.fieldError}>{errors.toSite}</p>}
           </div>
         )}

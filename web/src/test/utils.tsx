@@ -1,6 +1,7 @@
 // Helpers shared by the frontend tests.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { vi } from 'vitest'
@@ -28,6 +29,13 @@ export function renderWithProviders(ui: ReactElement, { route = '/', path = '*' 
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+// chooseOption opens one of the app's selects and picks an option by its text.
+// It waits for the option, which may still be loading.
+export async function chooseOption(select: HTMLElement, option: string) {
+  await userEvent.click(select)
+  await userEvent.click(await screen.findByRole('option', { name: option }))
 }
 
 // A fake API. Each handler answers one "METHOD /path" (the path without

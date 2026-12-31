@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { CategoryFormPage } from './CategoryFormPage'
-import { fasteners, mockApi, renderWithProviders } from '../../test/utils'
+import { chooseOption, fasteners, mockApi, renderWithProviders } from '../../test/utils'
 
 // The form lives at two routes; both are drawn here, plus the list it goes
 // back to after saving.
@@ -35,7 +35,7 @@ describe('CategoryFormPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agregar atributo' }))
     const second = screen.getByRole('group', { name: 'Atributo 2' })
     await userEvent.type(within(second).getByLabelText('Etiqueta'), 'Cabeza')
-    await userEvent.selectOptions(within(second).getByLabelText('Tipo'), 'option')
+    await chooseOption(within(second).getByLabelText('Tipo'), 'Lista de opciones')
     await userEvent.type(within(second).getByLabelText('Opciones'), 'hex{Enter}allen')
 
     await userEvent.click(screen.getByRole('button', { name: 'Crear categoría' }))
@@ -64,7 +64,7 @@ describe('CategoryFormPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agregar atributo' }))
     const row = screen.getByRole('group', { name: 'Atributo 1' })
     await userEvent.type(within(row).getByLabelText('Etiqueta'), 'Aroma')
-    await userEvent.selectOptions(within(row).getByLabelText('Tipo'), 'option')
+    await chooseOption(within(row).getByLabelText('Tipo'), 'Lista de opciones')
     await userEvent.click(screen.getByRole('button', { name: 'Crear categoría' }))
 
     expect(await within(row).findByText('Escribe al menos una opción')).toBeInTheDocument()

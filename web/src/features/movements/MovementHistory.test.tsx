@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { MovementHistory } from './MovementHistory'
-import { mockApi, profile, renderWithProviders, screw, SITE_A, SITE_B, sites } from '../../test/utils'
+import { chooseOption, mockApi, profile, renderWithProviders, screw, SITE_A, SITE_B, sites } from '../../test/utils'
 
 const rows = [
   {
@@ -75,7 +75,7 @@ describe('MovementHistory', () => {
     renderWithProviders(<MovementHistory productId={screw.id} />)
     await screen.findByRole('table')
 
-    await userEvent.selectOptions(await screen.findByLabelText('Sede'), SITE_B)
+    await chooseOption(await screen.findByLabelText('Sede'), 'Planta norte')
     await userEvent.type(screen.getByLabelText('Desde el día'), '2026-12-01')
     await userEvent.type(screen.getByLabelText('Hasta el día'), '2026-12-31')
 

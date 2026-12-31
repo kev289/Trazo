@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { LAYOUTS, useGenerateLabels, type LayoutId } from './api'
@@ -107,20 +108,15 @@ export function LabelsPage() {
           <div className={ui.formRow}>
             <div className={ui.field}>
               <label htmlFor="labels-layout">{t('labels.layout')}</label>
-              <select
+              <Select
                 id="labels-layout"
                 value={layout}
-                onChange={(e) => {
-                  setLayout(e.target.value as LayoutId)
+                onChange={(value) => {
+                  setLayout(value as LayoutId)
                   generate.reset()
                 }}
-              >
-                {LAYOUTS.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {t(`labels.layouts.${l.id}`)}
-                  </option>
-                ))}
-              </select>
+                options={LAYOUTS.map((l) => ({ value: l.id, label: t(`labels.layouts.${l.id}`) }))}
+              />
             </div>
             <div className={ui.field}>
               <label htmlFor="labels-start">{t('labels.start')}</label>
@@ -215,14 +211,16 @@ function SitePicker({ value, onChange }: { value: string; onChange: (id: string)
   return (
     <div className={ui.field}>
       <label htmlFor="labels-site">{t('labels.site')}</label>
-      <select id="labels-site" value={value} onChange={(e) => onChange(e.target.value)} aria-describedby="labels-site-hint">
-        <option value="">{t('labels.chooseSite')}</option>
-        {sites.data?.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
+      <Select
+        id="labels-site"
+        value={value}
+        onChange={onChange}
+        aria-describedby="labels-site-hint"
+        options={[
+          { value: '', label: t('labels.chooseSite') },
+          ...(sites.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+        ]}
+      />
       <p id="labels-site-hint" className={ui.fieldHint}>
         {t('labels.siteHint')}
       </p>

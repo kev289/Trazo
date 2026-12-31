@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useCreateProduct, useProduct, useUpdateProduct, type Product, type ProductInput } from './api'
@@ -187,20 +188,17 @@ function ProductForm({ product }: { product?: Product }) {
 
         <div className={ui.field}>
           <label htmlFor="product-category">{t('products.fields.category')}</label>
-          <select
+          <Select
             id="product-category"
             value={categoryId}
-            onChange={(e) => changeCategory(e.target.value)}
+            onChange={changeCategory}
             aria-invalid={errors.category_id ? true : undefined}
             disabled={categories.isPending}
-          >
-            <option value="">{t('products.form.noCategory')}</option>
-            {categories.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('products.form.noCategory') },
+              ...(categories.data ?? []).map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
           {errors.category_id ? (
             <p className={ui.fieldError}>{errors.category_id}</p>
           ) : (

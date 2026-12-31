@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { dayRange, useHistory, type HistoryItem } from './api'
@@ -44,7 +45,7 @@ export function MovementHistory({ productId }: { productId?: string }) {
   const rows = query.data?.movements ?? []
 
   return (
-    <section className={ui.cardTable} aria-labelledby="history-title">
+    <section className="rounded-lg border border-line bg-surface [&>h2]:mb-3 [&>h2]:px-5 [&>h2]:pt-5" aria-labelledby="history-title">
       <h2 id="history-title">{t('movements.history.title')}</h2>
 
       <div className="flex flex-wrap gap-x-4 px-5 pt-4 [&>div]:flex-[0_1_220px]">
@@ -52,14 +53,15 @@ export function MovementHistory({ productId }: { productId?: string }) {
         {isAdmin && (
           <div className={ui.field}>
             <label htmlFor="history-site">{t('movements.history.site')}</label>
-            <select id="history-site" value={siteId} onChange={(e) => change(setSiteId)(e.target.value)}>
-              <option value="">{t('movements.history.allSites')}</option>
-              {current.sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              id="history-site"
+              value={siteId}
+              onChange={change(setSiteId)}
+              options={[
+                { value: '', label: t('movements.history.allSites') },
+                ...current.sites.map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
           </div>
         )}
         <div className={ui.field}>
@@ -87,24 +89,26 @@ export function MovementHistory({ productId }: { productId?: string }) {
         <p className={ui.state}>{page > 1 ? t('movements.history.noMore') : t('movements.history.empty')}</p>
       ) : (
         <>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th>{t('movements.history.date')}</th>
-                <th>{t('movements.history.type')}</th>
-                {!productId && <th>{t('movements.history.product')}</th>}
-                <th>{t('movements.history.site')}</th>
-                <th className={ui.numHead}>{t('movements.history.quantity')}</th>
-                <th className="max-md:hidden">{t('movements.history.user')}</th>
-                <th className="max-md:hidden">{t('movements.history.note')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((m) => (
-                <Row key={m.id} m={m} showProduct={!productId} />
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>{t('movements.history.date')}</th>
+                  <th>{t('movements.history.type')}</th>
+                  {!productId && <th>{t('movements.history.product')}</th>}
+                  <th>{t('movements.history.site')}</th>
+                  <th className={ui.numHead}>{t('movements.history.quantity')}</th>
+                  <th className="max-md:hidden">{t('movements.history.user')}</th>
+                  <th className="max-md:hidden">{t('movements.history.note')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((m) => (
+                  <Row key={m.id} m={m} showProduct={!productId} />
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <nav className="mt-4 flex items-center justify-end gap-4 px-5 pb-5" aria-label={t('movements.history.pages')}>
             <button type="button" className={ui.button()} disabled={page <= 1} onClick={() => setPage(page - 1)}>

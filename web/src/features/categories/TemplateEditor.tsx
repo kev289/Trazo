@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import type { FieldType } from './api'
 import type { RowChange, TemplateRow } from './template'
@@ -97,16 +98,16 @@ function TemplateRowFields({
       <div className={ui.formRow}>
         <div className={ui.field}>
           <label htmlFor={`${id}-type`}>{t('categories.template.type')}</label>
-          <select
+          <Select
             id={`${id}-type`}
             value={row.type}
-            onChange={(e) => onChange({ type: e.target.value as FieldType })}
+            onChange={(value) => onChange({ type: value as FieldType })}
             aria-invalid={errors.type ? true : undefined}
-          >
-            <option value="number">{t('categories.template.types.number')}</option>
-            <option value="text">{t('categories.template.types.text')}</option>
-            <option value="option">{t('categories.template.types.option')}</option>
-          </select>
+            options={(['number', 'text', 'option'] as const).map((type) => ({
+              value: type,
+              label: t(`categories.template.types.${type}`),
+            }))}
+          />
           {errors.type && <p className={ui.fieldError}>{fieldErrorMessage(errors.type)}</p>}
         </div>
 

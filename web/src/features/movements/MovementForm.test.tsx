@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { MovementForm } from './MovementForm'
-import { mockApi, profile, renderWithProviders, screw, screwDetail, SITE_A, SITE_B, sites } from '../../test/utils'
+import { chooseOption, mockApi, profile, renderWithProviders, screw, screwDetail, SITE_A, SITE_B, sites } from '../../test/utils'
 
 // The movements form is tested the way a person at the kiosk uses it: only
 // with the keyboard (the scanner types the code and presses Enter).
@@ -146,7 +146,7 @@ describe('MovementForm', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Ajuste' }))
     await scan(screw.barcode)
     await screen.findByText('Tornillo M6 x 20')
-    await userEvent.selectOptions(screen.getByLabelText('Sede'), SITE_A)
+    await chooseOption(screen.getByLabelText('Sede'), 'Bodega central')
     await userEvent.type(screen.getByLabelText('Diferencia'), '-3{Enter}')
 
     expect(await screen.findByText('Escribe por qué se ajusta')).toBeInTheDocument()
@@ -163,10 +163,11 @@ describe('MovementForm', () => {
 
     // The destination list does not offer the origin.
     const to = screen.getByLabelText('Hacia')
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Planta norte' })).toBeInTheDocument())
+    await userEvent.click(to)
+    expect(await screen.findByRole('option', { name: 'Planta norte' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Bodega central' })).not.toBeInTheDocument()
 
-    await userEvent.selectOptions(to, SITE_B)
+    await userEvent.click(screen.getByRole('option', { name: 'Planta norte' }))
     await userEvent.type(screen.getByLabelText('Cantidad'), '4{Enter}')
 
     const post = await waitFor(() => {

@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { ProductFormPage } from './ProductFormPage'
-import { fasteners, mockApi, renderWithProviders, screw } from '../../test/utils'
+import { chooseOption, fasteners, mockApi, renderWithProviders, screw } from '../../test/utils'
 
 describe('ProductFormPage with categories', () => {
   it('asks for the attributes of the chosen category and sends them typed', async () => {
@@ -14,12 +14,11 @@ describe('ProductFormPage with categories', () => {
 
     await userEvent.type(screen.getByLabelText('SKU'), 'TOR-M8')
     await userEvent.type(screen.getByLabelText('Nombre'), 'Tornillo M8')
-    await screen.findByRole('option', { name: 'Tornillería' })
-    await userEvent.selectOptions(screen.getByLabelText('Categoría'), fasteners.id)
+    await chooseOption(screen.getByLabelText('Categoría'), 'Tornillería')
 
     // The template's fields appear, with the unit in the label
     await userEvent.type(screen.getByLabelText('Diámetro (mm)'), '8')
-    await userEvent.selectOptions(screen.getByLabelText('Cabeza'), 'allen')
+    await chooseOption(screen.getByLabelText('Cabeza'), 'allen')
     await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
 
     expect(await screen.findByText('product page')).toBeInTheDocument()
@@ -34,8 +33,7 @@ describe('ProductFormPage with categories', () => {
 
     await userEvent.type(screen.getByLabelText('SKU'), 'TOR-M8')
     await userEvent.type(screen.getByLabelText('Nombre'), 'Tornillo M8')
-    await screen.findByRole('option', { name: 'Tornillería' })
-    await userEvent.selectOptions(screen.getByLabelText('Categoría'), fasteners.id)
+    await chooseOption(screen.getByLabelText('Categoría'), 'Tornillería')
     await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
 
     expect(await screen.findByText('Este campo es obligatorio')).toBeInTheDocument()
@@ -54,8 +52,7 @@ describe('ProductFormPage with categories', () => {
 
     await userEvent.type(screen.getByLabelText('SKU'), 'TOR-M8')
     await userEvent.type(screen.getByLabelText('Nombre'), 'Tornillo M8')
-    await screen.findByRole('option', { name: 'Tornillería' })
-    await userEvent.selectOptions(screen.getByLabelText('Categoría'), fasteners.id)
+    await chooseOption(screen.getByLabelText('Categoría'), 'Tornillería')
     await userEvent.type(screen.getByLabelText('Diámetro (mm)'), '8')
     await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
 

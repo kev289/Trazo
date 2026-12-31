@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { ProductsPage } from './ProductsPage'
-import { fasteners, mockApi, profile, renderWithProviders, screw, screwItem, SITE_B, sites, type ApiCall } from '../../test/utils'
+import { chooseOption, fasteners, mockApi, profile, renderWithProviders, screw, screwItem, SITE_B, sites, type ApiCall } from '../../test/utils'
 
 describe('ProductsPage', () => {
   it('searches with what is typed, tolerating typos on the API side', async () => {
@@ -66,8 +66,7 @@ describe('ProductsPage filters', () => {
     expect(screen.getByRole('button', { name: 'Bajo el mínimo' })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(lastList(calls).get('stock')).toBe('low'))
 
-    await screen.findByRole('option', { name: 'Tornillería' })
-    await userEvent.selectOptions(screen.getByLabelText('Categoría'), fasteners.id)
+    await chooseOption(screen.getByLabelText('Categoría'), 'Tornillería')
     await waitFor(() => expect(lastList(calls).get('category_id')).toBe(fasteners.id))
     // A new filter keeps the others.
     expect(lastList(calls).get('stock')).toBe('low')

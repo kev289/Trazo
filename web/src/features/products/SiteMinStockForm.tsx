@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import { useSetSiteMinStock, type ProductDetail } from './api'
 import { useSites } from '../sites/api'
@@ -87,19 +88,16 @@ export function SiteMinStockForm({ product }: { product: ProductDetail }) {
 
       <div className={ui.field}>
         <label htmlFor={selectId}>{t('products.siteMin.site')}</label>
-        <select
+        <Select
           id={selectId}
           value={form.siteId}
-          onChange={(e) => form.pickSite(e.target.value)}
+          onChange={form.pickSite}
           aria-invalid={form.errors.site ? true : undefined}
-        >
-          <option value="">{t('products.siteMin.pickSite')}</option>
-          {sites.data?.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: t('products.siteMin.pickSite') },
+            ...(sites.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+          ]}
+        />
         {form.errors.site && <p className={ui.fieldError}>{form.errors.site}</p>}
       </div>
 

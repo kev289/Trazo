@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Select } from '../../components/Select'
 import { useTranslation } from 'react-i18next'
 import type { TemplateField } from '../categories/api'
 import type { AttributeValues } from './attributes'
@@ -39,14 +40,14 @@ export function AttributeFields({
           <div className={ui.field} key={field.key}>
             <label htmlFor={inputId}>{label}</label>
             {field.type === 'option' ? (
-              <select {...common} onChange={(e) => onChange(field.key, e.target.value)}>
-                <option value="">{t('products.form.pickOption')}</option>
-                {(field.options ?? []).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+              <Select
+                {...common}
+                onChange={(value) => onChange(field.key, value)}
+                options={[
+                  { value: '', label: t('products.form.pickOption') },
+                  ...(field.options ?? []).map((o) => ({ value: o, label: o })),
+                ]}
+              />
             ) : (
               <input
                 {...common}

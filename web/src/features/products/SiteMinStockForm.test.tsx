@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { SiteMinStockForm } from './SiteMinStockForm'
 import { stockStatus } from './api'
-import { mockApi, renderWithProviders, screwDetail, SITE_A, SITE_B, sites } from '../../test/utils'
+import { chooseOption, mockApi, renderWithProviders, screwDetail, SITE_A, SITE_B, sites } from '../../test/utils'
 
 describe('SiteMinStockForm', () => {
   it('sets a minimum for a site', async () => {
@@ -13,8 +13,7 @@ describe('SiteMinStockForm', () => {
     })
     renderWithProviders(<SiteMinStockForm product={screwDetail} />)
 
-    await screen.findByRole('option', { name: 'Planta norte' })
-    await userEvent.selectOptions(screen.getByLabelText('Sede'), SITE_B)
+    await chooseOption(screen.getByLabelText('Sede'), 'Planta norte')
     await userEvent.type(screen.getByLabelText('Mínimo en esta sede'), '8')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar mínimo' }))
 
@@ -33,8 +32,7 @@ describe('SiteMinStockForm', () => {
     })
     renderWithProviders(<SiteMinStockForm product={withOwn} />)
 
-    await screen.findByRole('option', { name: 'Bodega central' })
-    await userEvent.selectOptions(screen.getByLabelText('Sede'), SITE_A)
+    await chooseOption(screen.getByLabelText('Sede'), 'Bodega central')
     // Picking the site shows the minimum it has now.
     expect(screen.getByLabelText('Mínimo en esta sede')).toHaveValue(3)
     await userEvent.click(screen.getByRole('button', { name: 'Usar el del producto' }))
@@ -47,7 +45,6 @@ describe('SiteMinStockForm', () => {
     const { calls } = mockApi({ 'GET /sites': () => ({ body: { sites } }) })
     renderWithProviders(<SiteMinStockForm product={screwDetail} />)
 
-    await screen.findByRole('option', { name: 'Planta norte' })
     await userEvent.click(screen.getByRole('button', { name: 'Guardar mínimo' }))
     expect(screen.getAllByText('Elige una sede')[1]).toBeInTheDocument()
     expect(screen.getByText('Escribe un número')).toBeInTheDocument()

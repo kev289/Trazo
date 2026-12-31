@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { labelsQuery } from './api'
 import { LabelsPage } from './LabelsPage'
-import { SITE_B, screw, screwDetail, sites } from '../../test/utils'
+import { chooseOption, SITE_B, screw, screwDetail, sites } from '../../test/utils'
 
 const glove = { ...screw, id: '44444444-4444-4444-8444-444444444444', sku: 'GLV-L', name: 'Guante talla L' }
 
@@ -108,8 +108,8 @@ describe('LabelsPage', () => {
     renderLabels()
 
     await user.click(screen.getByLabelText('Una sede'))
-    await user.selectOptions(await screen.findByLabelText('Sede'), SITE_B)
-    await user.selectOptions(screen.getByLabelText('Tipo de hoja'), 'letter-3x10')
+    await chooseOption(await screen.findByLabelText('Sede'), 'Planta norte')
+    await chooseOption(screen.getByLabelText('Tipo de hoja'), 'Carta, 30 por hoja (6,7 × 2,5 cm)')
     await user.clear(screen.getByLabelText('Empezar en la etiqueta'))
     await user.type(screen.getByLabelText('Empezar en la etiqueta'), '25')
     await user.click(screen.getByRole('button', { name: 'Generar PDF' }))
@@ -162,7 +162,7 @@ describe('LabelsPage', () => {
     renderLabels()
 
     await user.click(screen.getByLabelText('Una sede'))
-    await user.selectOptions(await screen.findByLabelText('Sede'), SITE_B)
+    await chooseOption(await screen.findByLabelText('Sede'), 'Planta norte')
     await user.click(screen.getByRole('button', { name: 'Generar PDF' }))
 
     await waitFor(() =>
