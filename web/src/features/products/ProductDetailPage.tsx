@@ -4,6 +4,8 @@ import { stockStatus, useProduct } from './api'
 import { formatAttribute } from './attributes'
 import { useCategories } from '../categories/api'
 import { MovementHistory } from '../movements/MovementHistory'
+import { SiteMinStockForm } from './SiteMinStockForm'
+import { useIsAdmin } from '../../components/AdminOnly'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { isApiError } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
@@ -14,6 +16,7 @@ export function ProductDetailPage() {
   const { id = '' } = useParams()
   const query = useProduct(id)
   const categories = useCategories()
+  const isAdmin = useIsAdmin()
 
   if (query.isPending) return <Loading text={t('products.loadingOne')} />
   if (query.isError) {
@@ -43,7 +46,8 @@ export function ProductDetailPage() {
   ]
 
   // Worst status across all sites, for the notice at the top.
-  const statuses = p.stock_levels.map((level) => stockStatus(level.quantity, p.min_stock))
+  // Each site uses its own minimum (or the product's): level.min_stock.
+  const statuses = p.stock_levels.map((level) => stockStatus(level.quantity, level.min_stock))
   const alert = statuses.includes('out') ? 'out' : statuses.includes('low') ? 'low' : null
 
   return (
@@ -109,18 +113,25 @@ export function ProductDetailPage() {
                   <th>{t('products.detail.site')}</th>
                   <th className="hide-mobile">{t('products.detail.location')}</th>
                   <th className="num">{t('products.detail.quantity')}</th>
+                  <th className="num">{t('products.detail.minStock')}</th>
                   <th>{t('products.detail.status')}</th>
                 </tr>
               </thead>
               <tbody>
                 {p.stock_levels.map((level) => {
-                  const status = stockStatus(level.quantity, p.min_stock)
+                  const status = stockStatus(level.quantity, level.min_stock)
                   return (
                     <tr key={level.site_id}>
                       <td>{level.site_name}</td>
                       <td className="hide-mobile">{level.location ?? t('common.none')}</td>
                       <td className="num">
                         {formatNumber(level.quantity)} {p.unit}
+                      </td>
+                      <td className="num">
+                        {formatNumber(level.min_stock)}
+                        {level.site_min_stock !== null && (
+                          <span className="text-muted"> ({t('products.detail.siteMinTag')})</span>
+                        )}
                       </td>
                       <td>
                         <span className={`badge badge--${status}`}>{t(`products.stockStatus.${status}`)}</span>
@@ -137,12 +148,19 @@ export function ProductDetailPage() {
                     {formatNumber(total)} {p.unit}
                   </td>
                   <td />
+                  <td />
                 </tr>
               </tfoot>
             </table>
           )}
         </section>
       </div>
+
+      {isAdmin && (
+        <div className="section-gap">
+          <SiteMinStockForm product={p} />
+        </div>
+      )}
 
       <div className="section-gap">
         <MovementHistory productId={p.id} />

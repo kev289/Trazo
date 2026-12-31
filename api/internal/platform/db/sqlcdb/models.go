@@ -68,13 +68,28 @@ type Site struct {
 	Active    bool
 }
 
+type StockAlert struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	ProductID      uuid.UUID
+	SiteID         uuid.UUID
+	Quantity       float64
+	MinQuantity    float64
+	OpenedAt       time.Time
+	UpdatedAt      time.Time
+	AcknowledgedAt *time.Time
+	AcknowledgedBy *uuid.UUID
+	ResolvedAt     *time.Time
+}
+
 type StockLevel struct {
-	OrgID     uuid.UUID
-	ProductID uuid.UUID
-	SiteID    uuid.UUID
-	Quantity  float64
-	Location  *string
-	UpdatedAt time.Time
+	OrgID       uuid.UUID
+	ProductID   uuid.UUID
+	SiteID      uuid.UUID
+	Quantity    float64
+	Location    *string
+	UpdatedAt   time.Time
+	MinQuantity *float64
 }
 
 type User struct {

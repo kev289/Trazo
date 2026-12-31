@@ -92,7 +92,15 @@ export const screw = {
 export const screwDetail = {
   ...screw,
   stock_levels: [
-    { site_id: SITE_A, site_name: 'Bodega central', quantity: 12, location: 'C0706', updated_at: '2026-12-30T00:00:00Z' },
+    {
+      site_id: SITE_A,
+      site_name: 'Bodega central',
+      quantity: 12,
+      location: 'C0706',
+      updated_at: '2026-12-30T00:00:00Z',
+      site_min_stock: null,
+      min_stock: 5,
+    },
   ],
 }
 

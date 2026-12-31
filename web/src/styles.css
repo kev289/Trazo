@@ -515,6 +515,23 @@ input[aria-invalid='true'] {
   background: var(--teal);
 }
 
+/* Count on an icon (alerts nobody has seen yet). */
+.dock__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--red);
+  color: var(--white);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 /* Section name: it shows on mouse hover or with keyboard focus. */
 .dock__label {
   position: absolute;

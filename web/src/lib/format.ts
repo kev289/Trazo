@@ -8,3 +8,9 @@ const LOCALES = { es: 'es-CO', en: 'en-US' } as const
 export function formatNumber(n: number) {
   return n.toLocaleString(LOCALES[currentLanguage()], { maximumFractionDigits: 3 })
 }
+
+// formatDateTime shows a date and time ("31 dic 2026, 10:20 a. m.") in the
+// active language and the browser's time zone.
+export function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString(LOCALES[currentLanguage()], { dateStyle: 'medium', timeStyle: 'short' })
+}

@@ -24,6 +24,12 @@ sql:
           # numeric as float64: enough for inventory quantities.
           - db_type: "pg_catalog.numeric"
             go_type: "float64"
+          # A nullable numeric (stock_levels.min_quantity) as *float64: nil = null.
+          - db_type: "pg_catalog.numeric"
+            nullable: true
+            go_type:
+              type: "float64"
+              pointer: true
           - db_type: "timestamptz"
             go_type: "time.Time"
           - db_type: "timestamptz"

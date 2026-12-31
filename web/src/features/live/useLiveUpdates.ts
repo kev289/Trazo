@@ -9,6 +9,9 @@
 // committed at almost the same time can arrive in either order, and a refetch
 // always ends with what the database has.
 //
+// An "alert.opened", "alert.updated" or "alert.resolved" event invalidates the
+// alerts list (the alerts page and the badge on the dock).
+//
 // Events that arrive close together are grouped (FLUSH_MS), so a burst of
 // scans at a kiosk causes one refetch per product, not one per scan.
 //
@@ -16,6 +19,7 @@
 // stock-related is invalidated: whatever changed meanwhile is fetched again.
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { alertKeys } from '../alerts/api'
 import { movementKeys } from '../movements/api'
 import { productKeys } from '../products/api'
 import { liveUrl, parseEvent, reconnectDelay } from './socket'
@@ -36,14 +40,21 @@ export function useLiveUpdates(url: string = liveUrl()): LiveStatus {
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     let flushTimer: ReturnType<typeof setTimeout> | undefined
     const pendingProducts = new Set<string>()
+    let pendingAlerts = false
 
     function flush() {
       flushTimer = undefined
       for (const id of pendingProducts) {
         queryClient.invalidateQueries({ queryKey: productKeys.detail(id) })
       }
-      pendingProducts.clear()
-      queryClient.invalidateQueries({ queryKey: movementKeys.all })
+      if (pendingProducts.size > 0) {
+        pendingProducts.clear()
+        queryClient.invalidateQueries({ queryKey: movementKeys.all })
+      }
+      if (pendingAlerts) {
+        pendingAlerts = false
+        queryClient.invalidateQueries({ queryKey: alertKeys.all })
+      }
     }
 
     function connect() {
@@ -55,6 +66,7 @@ export function useLiveUpdates(url: string = liveUrl()): LiveStatus {
           // Back after a drop: refetch what may have changed meanwhile.
           queryClient.invalidateQueries({ queryKey: productKeys.all })
           queryClient.invalidateQueries({ queryKey: movementKeys.all })
+          queryClient.invalidateQueries({ queryKey: alertKeys.all })
         }
         hasBeenOpen = true
         attempt = 0
@@ -63,6 +75,11 @@ export function useLiveUpdates(url: string = liveUrl()): LiveStatus {
 
       socket.onmessage = (message: MessageEvent) => {
         const event = parseEvent(message.data)
+        if (event?.type.startsWith('alert.')) {
+          pendingAlerts = true
+          flushTimer ??= setTimeout(flush, FLUSH_MS)
+          return
+        }
         if (event?.type !== 'stock.changed') return
         const { product_id } = (event as { data: { product_id?: unknown } }).data ?? {}
         if (typeof product_id !== 'string') return

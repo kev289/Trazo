@@ -89,6 +89,15 @@ describe('useLiveUpdates', () => {
     expect(keys()).toEqual([['products', 'detail', 'p1'], ['products', 'detail', 'p2'], ['movements']])
   })
 
+  it('refreshes the alerts list when an alert opens, changes or resolves', () => {
+    const { keys } = setup()
+    latest().open()
+    latest().send({ type: 'alert.opened', data: { alert_id: 'a1', product_id: 'p1', site_id: 's1', quantity: 3, min_stock: 5 } })
+    latest().send({ type: 'alert.resolved', data: { alert_id: 'a2', product_id: 'p2', site_id: 's1', quantity: 9, min_stock: 5 } })
+    act(() => vi.advanceTimersByTime(FLUSH_MS))
+    expect(keys()).toEqual([['alerts']])
+  })
+
   it('ignores events it does not know and messages that are not JSON', () => {
     const { keys } = setup()
     latest().open()
@@ -121,7 +130,7 @@ describe('useLiveUpdates', () => {
     latest().open()
     expect(result.current).toBe('live')
     // Whatever changed while it was down is fetched again.
-    expect(keys()).toEqual([['products'], ['movements']])
+    expect(keys()).toEqual([['products'], ['movements'], ['alerts']])
 
     // Once it was open again, the next drop starts from 1 s.
     latest().drop()

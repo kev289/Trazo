@@ -45,6 +45,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /products/{id}", h.detail)
 	mux.HandleFunc("PUT /products/{id}", h.update)
 	mux.HandleFunc("GET /products/code/{code}", h.byCode)
+	mux.HandleFunc("PUT /products/{id}/sites/{site_id}/min-stock", auth.RequireRole(auth.RoleAdmin, h.setSiteMinStock))
 }
 
 // GET /products?q=screw&page=1&limit=50
@@ -139,6 +140,39 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	httpjson.Write(w, http.StatusOK, p)
 }
 
+// PUT /products/{id}/sites/{site_id}/min-stock  {"min_stock": 4} or {"min_stock": null}
+//
+// Admin only. Answers the product's detail, so the screen shows the new
+// minimum without asking again.
+func (h *Handler) setSiteMinStock(w http.ResponseWriter, r *http.Request) {
+	orgID, ok := orgFrom(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idFrom(w, r)
+	if !ok {
+		return
+	}
+	siteID, err := uuid.Parse(r.PathValue("site_id"))
+	if err != nil {
+		httpjson.WriteError(w, http.StatusNotFound, "site_not_found", ErrSiteNotFound.Error())
+		return
+	}
+
+	var in SiteMinStockInput
+	if err := httpjson.Decode(w, r, &in); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+
+	d, err := h.svc.SetSiteMinStock(r.Context(), orgID, id, siteID, in)
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, d)
+}
+
 // GET /products/code/{code}
 func (h *Handler) byCode(w http.ResponseWriter, r *http.Request) {
 	orgID, ok := orgFrom(w, r)
@@ -172,6 +206,10 @@ func respondError(w http.ResponseWriter, err error) {
 		httpjson.WriteError(w, http.StatusConflict, "duplicate_sku", err.Error())
 	case errors.Is(err, ErrDuplicateBarcode):
 		httpjson.WriteError(w, http.StatusConflict, "duplicate_barcode", err.Error())
+	case errors.Is(err, ErrSiteNotFound):
+		httpjson.WriteError(w, http.StatusNotFound, "site_not_found", err.Error())
+	case errors.Is(err, ErrSiteInactive):
+		httpjson.WriteError(w, http.StatusConflict, "site_inactive", err.Error())
 	case errors.Is(err, ErrCategoryNotFound):
 		httpjson.WriteError(w, http.StatusBadRequest, "category_not_found", err.Error())
 	default:

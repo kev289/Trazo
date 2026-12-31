@@ -22,6 +22,10 @@ export type StockLevel = {
   quantity: number
   location: string | null
   updated_at: string
+  // The minimum set for this site (null = none) and the one that applies:
+  // the site's, or else the product's min_stock.
+  site_min_stock: number | null
+  min_stock: number
 }
 
 // GET /products/{id} returns the product with its stock per site.
@@ -101,11 +105,32 @@ export function useUpdateProduct(id: string) {
   })
 }
 
-// stockStatus says how a stock level compares with the minimum stock.
+// useSetSiteMinStock sets the minimum of the product at one site, or clears
+// it (min_stock null) so the site uses the product's. Admin only.
+export function useSetSiteMinStock(productId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ siteId, minStock }: { siteId: string; minStock: number | null }) =>
+      api<ProductDetail>(`/products/${productId}/sites/${siteId}/min-stock`, {
+        method: 'PUT',
+        body: { min_stock: minStock },
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(productKeys.detail(productId), detail)
+      // A new minimum can open or close an alert. The API checks it in the
+      // background a moment later; the alerts list also refreshes on its poll.
+      queryClient.invalidateQueries({ queryKey: ['alerts'] })
+    },
+  })
+}
+
+// stockStatus says how a stock level compares with the minimum stock. It is
+// the same rule the API uses for alerts: at the minimum or below is low, and
+// a minimum of 0 means "no minimum".
 export type StockStatus = 'out' | 'low' | 'ok'
 
 export function stockStatus(quantity: number, min: number): StockStatus {
   if (quantity <= 0) return 'out'
-  if (quantity < min) return 'low'
+  if (min > 0 && quantity <= min) return 'low'
   return 'ok'
 }
