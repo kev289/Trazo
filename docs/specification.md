@@ -287,7 +287,7 @@ REST with JSON. Draft of the v1 routes:
 | `GET` | `/movements?product_id=&site_id=&from=&to=` | History, newest first (done) |
 | `POST` | `/counts` | Record a physical count |
 | `GET` | `/alerts` | Products below the minimum |
-| `GET` | `/labels?products=` | Labels PDF |
+| `GET` | `/labels?products=&category_id=&site_id=&layout=&start=` | Labels PDF (done) |
 | `GET` | `/ws` | Notices WebSocket |
 
 Body of `POST /movements`:
@@ -346,12 +346,17 @@ Requirements of the kiosk flow:
 
 ## 12. Labels
 
-- Trazo generates per product: **QR** (with the product's URL) + **Code 128** (SKU) + readable text.
-- They are generated in Go with `skip2/go-qrcode` and `boombuler/barcode`, and a PDF is built for letter-size sticker sheets.
+- Trazo generates per product: **QR** (with the product's URL) + **Code 128** (SKU) + readable text, and the location when a site is printed.
+- They are generated in Go with `boombuler/barcode` (QR and Code 128 in one library) and drawn as vectors in a PDF with `go-pdf/fpdf`, for letter-size sticker sheets: 10 per sheet (4" × 2") or 30 per sheet (2.63" × 1"). `start=` begins at a free slot of a sheet already used.
+- The QR holds `<app>/q/<product id>`: a route that only redirects (to the movements form or the product's page, as chosen on the scan screen). It uses the id because a SKU can change, and its own route because printed labels last longer than the app's pages.
+- The QR uses error correction level Q (about 25% of the code can be damaged), for dirty areas.
+- A SKU outside ASCII (with ñ or accents) cannot be encoded in Code 128: that label goes with QR and text only.
+- `GET /labels?products=` or `?category_id=` and/or `?site_id=`. At most 500 labels per request.
+- Output formats are `Renderer`s (`api/internal/labels/render.go`); PDF is the only one for now.
 - If the product already has a manufacturer's barcode, it is reused.
 - Only new or damaged labels are reprinted.
 - For dirty areas (maintenance), laminated labels.
-- Later: ZPL output for label printers.
+- Later: ZPL output for label printers, as a second `Renderer` registered as `format=zpl`.
 
 ## 13. Roadmap
 
@@ -407,6 +412,9 @@ Each step is split into small GitHub issues, with a clear definition of "done".
 | Fixed lock order in transfers | Two opposite transfers of the same product cannot deadlock |
 | A retry answers 200 with the original movement | The client treats a retry and a first try the same way; only a key reused for different data is an error |
 | Dates of the history as RFC 3339 times | The browser turns the day the person picked into times in their own time zone; the server never guesses one |
+| QR with `/q/<id>` and not the page's address | A printed label lasts years; `/q/` only redirects, so the pages can move without reprinting |
+| Codes drawn as vectors in the PDF | Sharp on any printer, and a lighter file than pasting images |
+| Camera with the standard `BarcodeDetector` and the `barcode-detector` package as a fallback | The code follows the web standard; where the browser lacks it, the package gives the same API with ZXing in WebAssembly, served by the app itself (no CDN) |
 | Vitest + React Testing Library for the frontend | Vitest reuses Vite's config; Testing Library tests what a person sees and types, which fits a form meant for a scanner and a keyboard |
 | Migrations rewritten in English instead of a rename migration | There was no production database yet, and a rename migration would have left the Spanish DDL in the history forever |
 
