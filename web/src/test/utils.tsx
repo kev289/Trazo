@@ -48,6 +48,8 @@ export function mockApi(handlers: Record<string, Handler>) {
       return new Response(JSON.stringify({ code: 'not_found' }), { status: 404 })
     }
     const reply = await handler({ url, body })
+    // A 204 (DELETE, logout) cannot carry a body.
+    if (reply.status === 204) return new Response(null, { status: 204 })
     return new Response(JSON.stringify(reply.body ?? {}), {
       status: reply.status ?? 200,
       headers: { 'Content-Type': 'application/json' },
@@ -62,8 +64,8 @@ export const SITE_A = '11111111-1111-4111-8111-111111111111'
 export const SITE_B = '22222222-2222-4222-8222-222222222222'
 
 export const sites = [
-  { id: SITE_A, name: 'Bodega central', created_at: '2026-12-01T00:00:00Z' },
-  { id: SITE_B, name: 'Planta norte', created_at: '2026-12-01T00:00:00Z' },
+  { id: SITE_A, name: 'Bodega central', active: true, created_at: '2026-12-01T00:00:00Z' },
+  { id: SITE_B, name: 'Planta norte', active: true, created_at: '2026-12-01T00:00:00Z' },
 ]
 
 export function profile(role: 'admin' | 'operator'): Profile {
@@ -92,4 +94,16 @@ export const screwDetail = {
   stock_levels: [
     { site_id: SITE_A, site_name: 'Bodega central', quantity: 12, location: 'C0706', updated_at: '2026-12-30T00:00:00Z' },
   ],
+}
+
+// A category with a template, for the category and product forms.
+export const fasteners = {
+  id: '44444444-4444-4444-8444-444444444444',
+  name: 'Tornillería',
+  attribute_schema: [
+    { key: 'diameter_mm', label: 'Diámetro', type: 'number' as const, unit: 'mm', required: true },
+    { key: 'head', label: 'Cabeza', type: 'option' as const, options: ['hex', 'allen'], required: false },
+  ],
+  product_count: 2,
+  created_at: '2026-12-01T00:00:00Z',
 }

@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { stockStatus, useProduct } from './api'
+import { formatAttribute } from './attributes'
+import { useCategories } from '../categories/api'
 import { MovementHistory } from '../movements/MovementHistory'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { isApiError } from '../../lib/api'
@@ -11,6 +13,7 @@ export function ProductDetailPage() {
   // useParams reads the :id of the route /products/:id
   const { id = '' } = useParams()
   const query = useProduct(id)
+  const categories = useCategories()
 
   if (query.isPending) return <Loading text={t('products.loadingOne')} />
   if (query.isError) {
@@ -27,7 +30,17 @@ export function ProductDetailPage() {
 
   const p = query.data
   const total = p.stock_levels.reduce((sum, level) => sum + level.quantity, 0)
-  const attributes = Object.entries(p.attributes)
+  const category = categories.data?.find((c) => c.id === p.category_id)
+  // Attributes in the order of the template, with its labels and units. A
+  // value whose key the template does not have (it should not happen) is
+  // shown with its key.
+  const schema = category?.attribute_schema ?? []
+  const attributes = [
+    ...schema.filter((f) => p.attributes[f.key] !== undefined).map((f) => [f.label, formatAttribute(f, p.attributes[f.key])]),
+    ...Object.entries(p.attributes)
+      .filter(([key]) => !schema.some((f) => f.key === key))
+      .map(([key, value]) => [key, String(value)]),
+  ]
 
   // Worst status across all sites, for the notice at the top.
   const statuses = p.stock_levels.map((level) => stockStatus(level.quantity, p.min_stock))
@@ -64,6 +77,8 @@ export function ProductDetailPage() {
         <section className="card">
           <h2>{t('products.detail.data')}</h2>
           <dl className="data">
+            <dt>{t('products.fields.category')}</dt>
+            <dd>{category?.name ?? t('common.none')}</dd>
             <dt>{t('products.fields.unit')}</dt>
             <dd>{p.unit}</dd>
             <dt>{t('products.fields.minStock')}</dt>
@@ -72,10 +87,10 @@ export function ProductDetailPage() {
             <dd>{p.supplier ?? t('common.none')}</dd>
             <dt>{t('products.fields.barcode')}</dt>
             <dd className="mono">{p.barcode ?? t('common.none')}</dd>
-            {/* Attribute names come from the category's schema (data, not UI
-                text), so they are shown as they are. */}
-            {attributes.map(([key, value]) => (
-              <Row key={key} name={key} value={String(value)} />
+            {/* Attribute labels come from the category's template (data, not
+                UI text), so they are shown as they are. */}
+            {attributes.map(([name, value]) => (
+              <Row key={name} name={name} value={value} />
             ))}
           </dl>
         </section>
