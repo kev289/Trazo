@@ -1,6 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { SiteSelector } from '@/features/sites/components/SiteSelector'
 import { ProductsPage } from '@/features/products/pages/ProductsPage'
 import { chooseOption, fasteners, mockApi, profile, renderWithProviders, screw, screwItem, SITE_B, sites, type ApiCall } from '@tests/utils'
 
@@ -78,5 +80,93 @@ describe('ProductsPage filters', () => {
     expect(await screen.findByText('Ningún producto cumple estos filtros.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }))
     expect(await screen.findByText('Tornillo M6 x 20')).toBeInTheDocument()
+  })
+})
+
+// The page with what surrounds it: the dock's link, the browser's back button,
+// the site selector, and the address on screen.
+function Surroundings() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (
+    <>
+      <Link to="/products">dock: Productos</Link>
+      <button type="button" onClick={() => navigate(-1)}>
+        atrás
+      </button>
+      <SiteSelector />
+      <p data-testid="address">{location.search}</p>
+      <ProductsPage />
+    </>
+  )
+}
+
+function renderWithSurroundings(route = '/products') {
+  const fake = mockApi({
+    'GET /me': () => ({ body: profile('admin') }),
+    'GET /sites': () => ({ body: { sites } }),
+    'GET /categories': () => ({ body: { categories: [] } }),
+    'GET /products': () => ({ body: { products: [screwItem], page: 1, limit: 25 } }),
+  })
+  renderWithProviders(<Surroundings />, { route, path: '/products' })
+  return fake
+}
+
+const searchBox = () => screen.getByLabelText('Buscar productos')
+const address = () => screen.getByTestId('address')
+
+describe('ProductsPage search box', () => {
+  it('is emptied by Products in the dock, and back brings the search again', async () => {
+    renderWithSurroundings()
+    await userEvent.type(searchBox(), 'tornillo')
+    await waitFor(() => expect(address()).toHaveTextContent('?q=tornillo'))
+
+    await userEvent.click(screen.getByRole('link', { name: 'dock: Productos' }))
+    expect(searchBox()).toHaveValue('')
+    expect(address()).toHaveTextContent('')
+
+    await userEvent.click(screen.getByRole('button', { name: 'atrás' }))
+    expect(searchBox()).toHaveValue('tornillo')
+  })
+
+  it('is emptied even before the typed text reached the address', async () => {
+    renderWithSurroundings()
+    await userEvent.type(searchBox(), 'torn')
+    await userEvent.click(screen.getByRole('link', { name: 'dock: Productos' }))
+
+    expect(searchBox()).toHaveValue('')
+    await new Promise((r) => setTimeout(r, 400)) // longer than the typing delay
+    expect(address()).toHaveTextContent('')
+  })
+
+  it('keeps what is being typed when a filter changes', async () => {
+    renderWithSurroundings()
+    await userEvent.type(searchBox(), 'torn')
+    await userEvent.click(screen.getByRole('button', { name: 'Bajo el mínimo' }))
+    expect(searchBox()).toHaveValue('torn')
+    await waitFor(() => expect(address()).toHaveTextContent('q=torn'))
+  })
+})
+
+describe('ProductsPage page and site', () => {
+  it('keeps the page of a link while the session and the sites load', async () => {
+    const { calls } = renderWithSurroundings('/products?page=3')
+    await screen.findByRole('button', { name: /Todas las sedes/ })
+    await screen.findByText('Tornillo M6 x 20')
+    expect(address()).toHaveTextContent('?page=3')
+    expect(calls.filter((c) => c.path === '/products').at(-1)!.url.searchParams.get('page')).toBe('3')
+  })
+
+  it('goes back to page 1 when another site is chosen', async () => {
+    const { calls } = renderWithSurroundings('/products?page=3&stock=low')
+    await userEvent.click(await screen.findByRole('button', { name: /Todas las sedes/ }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Planta norte' }))
+
+    await waitFor(() => expect(address()).toHaveTextContent('?stock=low'))
+    expect(address()).not.toHaveTextContent('page')
+    await waitFor(() => {
+      const last = calls.filter((c) => c.path === '/products').at(-1)!.url.searchParams
+      expect([last.get('site_id'), last.get('page')]).toEqual([SITE_B, '1'])
+    })
   })
 })

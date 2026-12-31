@@ -55,4 +55,22 @@ describe('UserMenu', () => {
     // The session is gone from the cache, so there is nobody to show.
     await waitFor(() => expect(screen.queryByRole('button', { name: /Oscar/ })).not.toBeInTheDocument())
   })
+
+  it('closes when the focus moves past it', async () => {
+    apiFor('admin')
+    renderWithProviders(
+      <>
+        <UserMenu />
+        <button type="button">siguiente</button>
+      </>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /Oscar/ }))
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toHaveFocus() // still inside
+    await userEvent.tab()
+
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'siguiente' })).toHaveFocus()
+  })
 })
+

@@ -28,9 +28,10 @@ type PanelApi = {
 // The panel slides in from the right; on a phone it takes the whole width.
 const panelClass =
   'fixed inset-y-0 right-0 z-41 flex w-[min(520px,100vw)] animate-panel-in flex-col overflow-y-auto overscroll-contain bg-bg px-8 pb-8 pt-7 shadow-panel max-md:px-5 max-md:pt-5'
-// The "saved" notice floats at the bottom center, above the phone dock.
+// The "saved" notice floats at the bottom center; on a phone, above the dock and
+// the live sign.
 const toastClass =
-  'fixed bottom-6 left-1/2 z-50 flex w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 animate-fade-in items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-float max-md:bottom-[88px]'
+  'fixed bottom-6 left-1/2 z-50 flex w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 animate-fade-in items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-float max-md:bottom-[calc(128px+env(safe-area-inset-bottom,0px))]'
 
 const PanelContext = createContext<PanelApi | null>(null)
 

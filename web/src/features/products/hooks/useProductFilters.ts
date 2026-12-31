@@ -7,6 +7,9 @@ import type { ProductFilter } from '@/features/products/api'
 
 export type StockFilter = NonNullable<ProductFilter['stock']> | 'all'
 
+// Marks the history entries these filters write (see useSearchBox).
+export const OWN_CHANGE = { productFilters: true }
+
 const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out']
 
 export function useProductFilters() {
@@ -32,7 +35,7 @@ export function useProductFilters() {
         if (!('page' in changes)) next.delete('page')
         return next
       },
-      { replace },
+      { replace, state: OWN_CHANGE },
     )
   }
 
@@ -47,6 +50,11 @@ export function useProductFilters() {
     setCategory: (id: string) => update({ category: id }),
     setStock: (value: StockFilter) => update({ stock: value === 'all' ? '' : value }),
     setPage: (n: number) => update({ page: n > 1 ? String(n) : '' }),
-    clear: () => setParams({}),
+    // A new filter already goes back to page 1; this is for a change that is
+    // not in the URL (the site).
+    resetPage: () => {
+      if (page > 1) update({ page: '' }, { replace: true })
+    },
+    clear: () => setParams({}, { state: OWN_CHANGE }),
   }
 }

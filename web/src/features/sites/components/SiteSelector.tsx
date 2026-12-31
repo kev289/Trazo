@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useCurrentSite } from '@/features/sites/currentSite'
-import { usePopover } from '@/hooks/usePopover'
+import { useMenu } from '@/hooks/useMenu'
 import { CheckIcon, ChevronIcon, PinIcon } from '@/components/ui/Icons'
 import { cx } from '@/lib/ui'
 
@@ -16,14 +16,14 @@ const nameClass = 'min-w-0 max-w-[200px] truncate'
 const menuClass =
   'absolute top-[calc(100%+8px)] z-30 grid min-w-[240px] animate-fade-in gap-0.5 rounded-lg border border-line bg-surface p-1.5 shadow-float'
 const optionClass =
-  'flex min-h-control w-full items-center justify-between gap-3 rounded-md px-3 text-left font-semibold text-fg hover:bg-hover [&_svg]:size-[18px]'
+  'flex min-h-control w-full items-center justify-between gap-3 rounded-md px-3 text-left font-semibold text-fg hover:bg-hover focus-visible:bg-hover [&_svg]:size-[18px]'
 
 type Props = { allowAll?: boolean; align?: 'left' | 'right' }
 
 export function SiteSelector({ allowAll = true, align = 'right' }: Props) {
   const { t } = useTranslation()
   const current = useCurrentSite()
-  const menu = usePopover<HTMLDivElement>()
+  const menu = useMenu()
 
   const label = current.site?.name ?? (allowAll ? t('site.all') : t('site.pick'))
 
@@ -49,13 +49,20 @@ export function SiteSelector({ allowAll = true, align = 'right' }: Props) {
         aria-expanded={menu.open}
         aria-label={t('site.change', { site: label })}
         onClick={menu.toggle}
+        onKeyDown={menu.onTriggerKeyDown}
       >
         <PinIcon />
         <span className={nameClass}>{label}</span>
         <ChevronIcon />
       </button>
       {menu.open && (
-        <div className={cx(menuClass, align === 'left' ? 'left-0' : 'right-0')} role="menu" aria-label={t('site.label')}>
+        <div
+          ref={menu.list}
+          className={cx(menuClass, align === 'left' ? 'left-0' : 'right-0')}
+          role="menu"
+          aria-label={t('site.label')}
+          onKeyDown={menu.onMenuKeyDown}
+        >
           {options.map((option) => {
             const checked = option.id === current.siteId
             return (
@@ -63,6 +70,7 @@ export function SiteSelector({ allowAll = true, align = 'right' }: Props) {
                 key={option.id ?? 'all'}
                 type="button"
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={checked}
                 className={optionClass}
                 onClick={() => {
