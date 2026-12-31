@@ -52,6 +52,7 @@ trazo/
 │   │   ├── products/             # handler.go, service.go, repo.go
 │   │   ├── movements/            # stock in/out, transfers and history
 │   │   ├── sites/                # list of sites
+│   │   ├── labels/               # labels PDF: QR + Code 128 + text
 │   │   ├── alerts/worker.go      # minimum stock check
 │   │   ├── auth/                 # sign-up, login, sessions and middleware
 │   │   ├── users/                # user management (admin only)
@@ -87,6 +88,7 @@ go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 \
 # API (in development, with dev mode on; see "Login and sessions")
 export DATABASE_URL="postgres://trazo:trazo@localhost:5432/trazo?sslmode=disable"
 export TRAZO_DEV_MODE=true
+export TRAZO_APP_URL=http://localhost:5173   # goes inside the QR of the labels
 go run ./cmd/server
 # GET http://localhost:8080/health
 
@@ -143,6 +145,19 @@ curl -b cookies.txt -X POST localhost:8080/movements \
   -d '{"product_id":"…","type":"out","quantity":2,"idempotency_key":"9b2f0c1e-7d4a-4c3b-a1e2-5f6d7c8b9a00"}'
 ```
 
+## Labels and scanning
+
+Each label has a **QR** with the product's link, a **Code 128** barcode of its SKU and the name in text (plus the location when printing a site).
+
+- `GET /labels?products=<id>,<id>` prints chosen products, `?category_id=` a category and `?site_id=` every product with stock at a site (category and site can go together). Optional: `layout=letter-2x5` (10 per sheet, the default) or `letter-3x10` (30 per sheet), and `start=` to begin at a free slot of a sheet already used. It answers a PDF; print it at 100% scale.
+- The QR holds `TRAZO_APP_URL/q/<product id>`. In production `TRAZO_APP_URL` must be the real domain, because printed labels keep it. `/q/<id>` is a route of the app that only redirects, so it can stay the same even if the pages move.
+- The **Scan** screen (`/scan`) takes a USB scanner (it types like a keyboard and presses Enter) or the camera. It finds the product by its link, SKU or barcode and opens the movements form or the product's page (the person chooses, and the choice is saved in the browser). Opening the QR with the phone's own camera goes to the same place.
+- The camera only works on `https://` or `localhost`. To try it from a phone in development you need https (for example a tunnel); over `http://192.168…` the browser does not give access to the camera.
+
+```bash
+curl -b cookies.txt "localhost:8080/labels?products=…" -o labels.pdf
+```
+
 ## Errors and translations
 
 Every API error has the same shape:
@@ -155,4 +170,4 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, multi-tenant login, user management, movements (in, out, adjustments, transfers and history) and the frontend (sign-in, sign-up, products, movements and settings) in Spanish and English. Next up: managing sites and categories, minimum stock alerts, labels and WebSockets.
+Under construction. Done: migrations, products, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen and the frontend (sign-in, sign-up, products, movements, labels, scan and settings) in Spanish and English. Next up: managing sites and categories, minimum stock alerts and WebSockets.
