@@ -1,8 +1,9 @@
 // Minimum stock alerts. The server opens and resolves them by itself (a
 // worker in the API); the app only lists them and acknowledges them.
 //
-// For now the list is polled every 30 seconds. When the WebSocket notices
-// arrive, an "alert" notice only has to invalidate alertKeys.all.
+// The list stays fresh through the WebSocket: an "alert.*" event invalidates
+// alertKeys.all (see features/live/useLiveUpdates.ts). Polling every 2
+// minutes is only the fallback for a socket that is down.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 
@@ -32,7 +33,7 @@ export const alertKeys = {
   all: ['alerts'] as const,
 }
 
-export const ALERTS_POLL_MS = 30_000
+export const ALERTS_POLL_MS = 2 * 60_000
 
 // useAlerts is the list for the alerts screen and the count for the dock's
 // badge: both read the same cache, so only one request goes out.

@@ -82,11 +82,11 @@ func main() {
 	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
 
 	// Minimum stock alerts: the routes, plus the worker and its listener in
-	// the background (see internal/alerts). NopNotifier: no live notices yet;
-	// the WebSocket hub can implement alerts.Notifier and go here.
+	// the background (see internal/alerts). Every alert that opens, changes
+	// or resolves goes to the hub as "alert.*", for the screens of its site.
 	alertsRepo := alerts.NewRepo(pool)
 	alerts.NewHandler(alerts.NewService(alertsRepo)).Register(protected)
-	alertsWorker := alerts.NewWorker(alertsRepo, alerts.NopNotifier{}, alerts.Config{})
+	alertsWorker := alerts.NewWorker(alertsRepo, alerts.NewBroadcastNotifier(hub), alerts.Config{})
 	var background sync.WaitGroup
 	background.Go(func() { alertsWorker.Run(ctx) })
 	background.Go(func() { alerts.NewListener(pool).Listen(ctx, alertsWorker.Signal, alertsWorker.RequestSweep) })

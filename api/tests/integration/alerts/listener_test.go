@@ -2,6 +2,7 @@ package alerts_test
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kev289/trazo/api/internal/alerts"
+	"github.com/kev289/trazo/api/internal/realtime"
 )
 
 // listen starts a Listener for the test and returns the scopes of this
@@ -103,5 +105,52 @@ func TestRolledBackChangeSendsNothing(t *testing.T) {
 	case s := <-scopes:
 		t.Fatalf("a rolled-back change sent %+v", s)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// TestAlertReachesTheScreensOfItsSite: with the real hub, an alert at site A
+// reaches a screen of site A and an admin's screen, and not one of site B.
+func TestAlertReachesTheScreensOfItsSite(t *testing.T) {
+	e := newTestEnv(t)
+	hub := realtime.NewHub(0)
+	t.Cleanup(hub.Close)
+	worker := alerts.NewWorker(alerts.NewRepo(e.pool), alerts.NewBroadcastNotifier(hub), alerts.Config{SweepEvery: -1})
+
+	siteA, err := hub.Subscribe(e.orgID, &e.siteA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	siteB, _ := hub.Subscribe(e.orgID, &e.siteB)
+	admin, _ := hub.Subscribe(e.orgID, nil)
+
+	e.move(t, "in", 2, e.siteA)
+	if err := worker.Check(context.Background(), alerts.Scope{OrgID: e.orgID, ProductID: &e.product, SiteID: &e.siteA}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, sub := range map[string]*realtime.Subscriber{"site A": siteA, "admin": admin} {
+		select {
+		case raw := <-sub.Messages():
+			var msg struct {
+				Type string `json:"type"`
+				Data struct {
+					SiteID   string  `json:"site_id"`
+					Quantity float64 `json:"quantity"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				t.Fatal(err)
+			}
+			if msg.Type != "alert.opened" || msg.Data.SiteID != e.siteA.String() || msg.Data.Quantity != 2 {
+				t.Fatalf("%s got %s", name, raw)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s got no event", name)
+		}
+	}
+	select {
+	case raw := <-siteB.Messages():
+		t.Fatalf("site B should get nothing, got %s", raw)
+	default:
 	}
 }

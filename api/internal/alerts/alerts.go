@@ -75,9 +75,9 @@ type Event struct {
 	Alert StockAlert `json:"alert"`
 }
 
-// Notifier receives every change of an alert after it is saved. It is the
-// seam for real-time notices: the WebSocket hub can implement it and push the
-// event to the organization's screens (Event.Alert.OrgID says which ones).
+// Notifier receives every change of an alert after it is saved. In the
+// server it is NewBroadcastNotifier (realtime.go), which pushes the change to
+// the open screens over WebSockets.
 //
 // AlertChanged is called from the worker's goroutine, so it must not block:
 // hand the event to a channel or a goroutine and return.
@@ -85,7 +85,7 @@ type Notifier interface {
 	AlertChanged(ctx context.Context, e Event)
 }
 
-// NopNotifier ignores every event (no real-time notices yet; the screens poll).
+// NopNotifier ignores every event (for tests, or the API without realtime).
 type NopNotifier struct{}
 
 func (NopNotifier) AlertChanged(context.Context, Event) {}
