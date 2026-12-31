@@ -1,35 +1,31 @@
-// Piezas pequeñas para los estados de una pantalla: cargando y error.
-import { ApiError } from '../lib/api'
+// Small pieces for the states of a screen: loading and error.
+import { useTranslation } from 'react-i18next'
+import { errorMessage } from '../lib/errors'
 
-type ConPantalla = { pantallaCompleta?: boolean }
+type WithScreen = { fullScreen?: boolean }
 
-export function Cargando({ texto = 'Cargando…', pantallaCompleta }: { texto?: string } & ConPantalla) {
+export function Loading({ text, fullScreen }: { text?: string } & WithScreen) {
+  const { t } = useTranslation()
   return (
-    <div className={pantallaCompleta ? 'estado estado--pantalla' : 'estado'} role="status">
+    <div className={fullScreen ? 'state state--fullscreen' : 'state'} role="status">
       <span className="spinner" aria-hidden="true" />
-      {texto}
+      {text ?? t('common.loading')}
     </div>
   )
 }
 
-export function ErrorConReintento({
+export function ErrorWithRetry({
   error,
-  onReintentar,
-  pantallaCompleta,
-}: { error: Error; onReintentar: () => void } & ConPantalla) {
+  onRetry,
+  fullScreen,
+}: { error: Error; onRetry: () => void } & WithScreen) {
+  const { t } = useTranslation()
   return (
-    <div className={pantallaCompleta ? 'estado estado--pantalla' : 'estado'} role="alert">
-      <p>{mensajeDe(error)}</p>
-      <button type="button" className="boton" onClick={onReintentar}>
-        Reintentar
+    <div className={fullScreen ? 'state state--fullscreen' : 'state'} role="alert">
+      <p>{errorMessage(error)}</p>
+      <button type="button" className="btn" onClick={onRetry}>
+        {t('common.retry')}
       </button>
     </div>
   )
-}
-
-// mensajeDe saca un texto legible de cualquier error. Los de la API ya traen
-// un mensaje en español pensado para personas.
-export function mensajeDe(error: unknown): string {
-  if (error instanceof ApiError) return error.message
-  return 'Algo salió mal, intenta de nuevo'
 }

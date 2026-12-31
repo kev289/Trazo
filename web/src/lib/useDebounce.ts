@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
 
-// useDebounce devuelve el valor, pero solo después de que deja de cambiar
-// por `ms` milisegundos. Mientras la persona escribe "tornillo", no se hace
-// una búsqueda por cada letra: se hace una sola cuando hace una pausa.
-export function useDebounce<T>(valor: T, ms = 300): T {
-  const [retrasado, setRetrasado] = useState(valor)
+// useDebounce returns the value, but only after it stops changing for `ms`
+// milliseconds. While the person types "screw", there is not one search per
+// letter: there is a single one when they pause.
+export function useDebounce<T>(value: T, ms = 300): T {
+  const [delayed, setDelayed] = useState(value)
 
   useEffect(() => {
-    const id = setTimeout(() => setRetrasado(valor), ms)
-    // Si el valor cambia antes de tiempo, React corre esta limpieza y el
-    // temporizador anterior se cancela.
+    const id = setTimeout(() => setDelayed(value), ms)
+    // If the value changes early, React runs this cleanup and the previous
+    // timer is canceled.
     return () => clearTimeout(id)
-  }, [valor, ms])
+  }, [value, ms])
 
-  return retrasado
+  return delayed
 }

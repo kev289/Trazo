@@ -1,113 +1,108 @@
-// Todo lo que el front sabe de la API de productos: tipos, claves de caché y
-// hooks de TanStack Query.
+// Everything the frontend knows about the products API: types, cache keys and
+// TanStack Query hooks.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 
-export type Producto = {
+export type Product = {
   id: string
-  categoria_id: string | null
+  category_id: string | null
   sku: string
-  nombre: string
-  unidad: string
-  atributos: Record<string, unknown>
-  stock_minimo: number
-  proveedor: string | null
-  codigo_barras: string | null
-  creado_en: string
+  name: string
+  unit: string
+  attributes: Record<string, unknown>
+  min_stock: number
+  supplier: string | null
+  barcode: string | null
+  created_at: string
 }
 
-export type Existencia = {
-  sede_id: string
-  sede_nombre: string
-  cantidad: number
-  ubicacion: string | null
-  actualizado_en: string
+export type StockLevel = {
+  site_id: string
+  site_name: string
+  quantity: number
+  location: string | null
+  updated_at: string
 }
 
-// GET /productos/{id} devuelve el producto con sus existencias por sede.
-export type DetalleProducto = Producto & { existencias: Existencia[] }
+// GET /products/{id} returns the product with its stock per site.
+export type ProductDetail = Product & { stock_levels: StockLevel[] }
 
-// Lo que se manda al crear o editar (POST y PUT reciben lo mismo).
-export type DatosProducto = {
-  categoria_id: string | null
+// What is sent when creating or editing (POST and PUT take the same).
+export type ProductInput = {
+  category_id: string | null
   sku: string
-  nombre: string
-  unidad: string
-  atributos: Record<string, unknown>
-  stock_minimo: number
-  proveedor: string | null
-  codigo_barras: string | null
+  name: string
+  unit: string
+  attributes: Record<string, unknown>
+  min_stock: number
+  supplier: string | null
+  barcode: string | null
 }
 
-type ListaProductos = { productos: Producto[]; pagina: number; limite: number }
+type ProductList = { products: Product[]; page: number; limit: number }
 
-export const LIMITE_POR_PAGINA = 25
+export const PAGE_SIZE = 25
 
-// Claves de caché. Todas empiezan por "productos", así que invalidar
-// ['productos'] refresca listas y detalles de una vez.
-export const productosKeys = {
-  todos: ['productos'] as const,
-  lista: (q: string, pagina: number) => ['productos', 'lista', { q, pagina }] as const,
-  detalle: (id: string) => ['productos', 'detalle', id] as const,
+// Cache keys. They all start with "products", so invalidating ['products']
+// refreshes lists and details at once.
+export const productKeys = {
+  all: ['products'] as const,
+  list: (q: string, page: number) => ['products', 'list', { q, page }] as const,
+  detail: (id: string) => ['products', 'detail', id] as const,
 }
 
-// useProductos trae una página de la lista. Con q usa la búsqueda tolerante
-// de la API (pg_trgm: "tornilo" encuentra "Tornillo").
-export function useProductos(q: string, pagina: number) {
+// useProducts fetches one page of the list. With q it uses the API's
+// typo-tolerant search (pg_trgm: "scew" finds "Screw").
+export function useProducts(q: string, page: number) {
   return useQuery({
-    queryKey: productosKeys.lista(q, pagina),
+    queryKey: productKeys.list(q, page),
     queryFn: () => {
-      // URLSearchParams arma "?q=...&pagina=..." y escapa los caracteres raros.
-      const params = new URLSearchParams({ pagina: String(pagina), limite: String(LIMITE_POR_PAGINA) })
+      // URLSearchParams builds "?q=...&page=..." and escapes odd characters.
+      const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
       if (q) params.set('q', q)
-      return api<ListaProductos>(`/productos?${params}`)
+      return api<ProductList>(`/products?${params}`)
     },
-    // Mientras llega la página nueva, deja ver la anterior en vez de un
-    // "Cargando…" que hace saltar la tabla.
+    // While the new page arrives, keep showing the previous one instead of a
+    // "Loading…" that makes the table jump.
     placeholderData: keepPreviousData,
   })
 }
 
-export function useProducto(id: string) {
+export function useProduct(id: string) {
   return useQuery({
-    queryKey: productosKeys.detalle(id),
-    queryFn: () => api<DetalleProducto>(`/productos/${id}`),
+    queryKey: productKeys.detail(id),
+    queryFn: () => api<ProductDetail>(`/products/${id}`),
   })
 }
 
-// buscarPorCodigo pide el producto con ese SKU o código de barras exacto.
-// No es un hook porque se usa una sola vez, al presionar Enter en el buscador.
-export function buscarPorCodigo(codigo: string) {
-  return api<Producto>(`/productos/codigo/${encodeURIComponent(codigo)}`)
+// findByCode asks for the product with that exact SKU or barcode.
+// It is not a hook because it is used once, when Enter is pressed in the search box.
+export function findByCode(code: string) {
+  return api<Product>(`/products/code/${encodeURIComponent(code)}`)
 }
 
-export function useCrearProducto() {
+export function useCreateProduct() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (datos: DatosProducto) => api<Producto>('/productos', { method: 'POST', body: datos }),
-    // Hay un producto nuevo: las listas en caché quedaron viejas.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: productosKeys.todos }),
+    mutationFn: (input: ProductInput) => api<Product>('/products', { method: 'POST', body: input }),
+    // There is a new product: the cached lists are out of date.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: productKeys.all }),
   })
 }
 
-export function useActualizarProducto(id: string) {
+export function useUpdateProduct(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (datos: DatosProducto) => api<Producto>(`/productos/${id}`, { method: 'PUT', body: datos }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: productosKeys.todos }),
+    mutationFn: (input: ProductInput) => api<Product>(`/products/${id}`, { method: 'PUT', body: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: productKeys.all }),
   })
 }
 
-// estadoStock dice cómo está una existencia frente al stock mínimo.
-export type EstadoStock = 'agotado' | 'bajo' | 'ok'
+// stockStatus says how a stock level compares with the minimum stock.
+export type StockStatus = 'out' | 'low' | 'ok'
 
-export function estadoStock(cantidad: number, minimo: number): EstadoStock {
-  if (cantidad <= 0) return 'agotado'
-  if (cantidad < minimo) return 'bajo'
+export function stockStatus(quantity: number, min: number): StockStatus {
+  if (quantity <= 0) return 'out'
+  if (quantity < min) return 'low'
   return 'ok'
-}
-
-// formatoNumero muestra 1500.5 como "1.500,5" (formato de Colombia).
-export function formatoNumero(n: number) {
-  return n.toLocaleString('es-CO', { maximumFractionDigits: 3 })
 }

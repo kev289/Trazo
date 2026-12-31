@@ -1,23 +1,25 @@
+import { useTranslation } from 'react-i18next'
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { useSesion } from './api'
-import { Cargando, ErrorConReintento } from '../../components/Estado'
+import { useSession } from './api'
+import { ErrorWithRetry, Loading } from '../../components/Status'
 
-// RutaProtegida envuelve las rutas que necesitan sesión. Si no hay sesión,
-// manda al login y recuerda a dónde quería ir la persona (state.desde) para
-// devolverla ahí después de entrar.
-export function RutaProtegida() {
-  const sesion = useSesion()
+// ProtectedRoute wraps the routes that need a session. Without a session, it
+// sends the person to the login and remembers where they wanted to go
+// (state.from) to bring them back there after signing in.
+export function ProtectedRoute() {
+  const { t } = useTranslation()
+  const session = useSession()
   const location = useLocation()
 
-  if (sesion.isPending) {
-    return <Cargando texto="Revisando tu sesión…" pantallaCompleta />
+  if (session.isPending) {
+    return <Loading text={t('auth.checkingSession')} fullScreen />
   }
-  if (sesion.isError) {
-    return <ErrorConReintento error={sesion.error} onReintentar={() => sesion.refetch()} pantallaCompleta />
+  if (session.isError) {
+    return <ErrorWithRetry error={session.error} onRetry={() => session.refetch()} fullScreen />
   }
-  if (sesion.data === null) {
-    return <Navigate to="/login" replace state={{ desde: location.pathname + location.search }} />
+  if (session.data === null) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   }
-  // <Outlet /> pinta la ruta hija que coincidió (por ejemplo la lista de productos).
+  // <Outlet /> renders the child route that matched (the products list, for example).
   return <Outlet />
 }

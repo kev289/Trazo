@@ -1,182 +1,187 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
-import {
-  useActualizarProducto,
-  useCrearProducto,
-  useProducto,
-  type DatosProducto,
-  type Producto,
-} from './api'
-import { Campo } from '../../components/Campo'
-import { Cargando, ErrorConReintento, mensajeDe } from '../../components/Estado'
-import { ApiError, esError } from '../../lib/api'
+import { useCreateProduct, useProduct, useUpdateProduct, type Product, type ProductInput } from './api'
+import { Field } from '../../components/Field'
+import { ErrorWithRetry, Loading } from '../../components/Status'
+import { ApiError, isApiError } from '../../lib/api'
+import { errorMessage, fieldErrorMessage } from '../../lib/errors'
+import i18n from '../../i18n'
 
-// La misma pantalla sirve para crear (/productos/nuevo) y editar
-// (/productos/:id/editar). Si la ruta trae :id, es edición.
-export function ProductoFormPage() {
+// The same screen creates (/products/new) and edits (/products/:id/edit).
+// If the route carries :id, it is an edit.
+export function ProductFormPage() {
   const { id } = useParams()
-  return id ? <EditarProducto id={id} /> : <ProductoForm />
+  return id ? <EditProduct id={id} /> : <ProductForm />
 }
 
-// EditarProducto primero carga el producto y luego pinta el formulario lleno.
-function EditarProducto({ id }: { id: string }) {
-  const consulta = useProducto(id)
+// EditProduct loads the product first and then renders the filled-in form.
+function EditProduct({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const query = useProduct(id)
 
-  if (consulta.isPending) return <Cargando texto="Cargando producto…" />
-  if (consulta.isError) {
-    if (esError(consulta.error, 404)) {
-      return <p className="estado">Ese producto no existe.</p>
+  if (query.isPending) return <Loading text={t('products.loadingOne')} />
+  if (query.isError) {
+    if (isApiError(query.error, 404)) {
+      return <p className="state">{t('products.notFound')}</p>
     }
-    return <ErrorConReintento error={consulta.error} onReintentar={() => consulta.refetch()} />
+    return <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
   }
-  return <ProductoForm producto={consulta.data} />
+  return <ProductForm product={query.data} />
 }
 
-// Los inputs siempre manejan texto, aunque el campo sea un número. Por eso el
-// formulario tiene su propio tipo y se convierte a DatosProducto al enviar.
-type Valores = {
+// Inputs always handle text, even when the field is a number. That is why the
+// form has its own type and is converted to ProductInput on submit.
+type Values = {
   sku: string
-  nombre: string
-  unidad: string
-  stock_minimo: string
-  proveedor: string
-  codigo_barras: string
+  name: string
+  unit: string
+  min_stock: string
+  supplier: string
+  barcode: string
 }
 
-type Errores = Partial<Record<keyof Valores, string>>
+type FieldErrors = Partial<Record<keyof Values, string>>
 
-const UNIDADES = ['und', 'caja', 'paquete', 'rollo', 'litro', 'galón', 'kg', 'metro', 'resma']
-
-function ProductoForm({ producto }: { producto?: Producto }) {
+function ProductForm({ product }: { product?: Product }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
-  const crear = useCrearProducto()
-  const actualizar = useActualizarProducto(producto?.id ?? '')
-  const mutacion = producto ? actualizar : crear
+  const create = useCreateProduct()
+  const update = useUpdateProduct(product?.id ?? '')
+  const mutation = product ? update : create
 
-  const [valores, setValores] = useState<Valores>({
-    sku: producto?.sku ?? '',
-    nombre: producto?.nombre ?? '',
-    unidad: producto?.unidad ?? 'und',
-    stock_minimo: String(producto?.stock_minimo ?? 0),
-    proveedor: producto?.proveedor ?? '',
-    codigo_barras: producto?.codigo_barras ?? '',
+  const [values, setValues] = useState<Values>({
+    sku: product?.sku ?? '',
+    name: product?.name ?? '',
+    unit: product?.unit ?? t('products.form.units').split(',')[0],
+    min_stock: String(product?.min_stock ?? 0),
+    supplier: product?.supplier ?? '',
+    barcode: product?.barcode ?? '',
   })
-  const [errores, setErrores] = useState<Errores>({})
-  const [errorGeneral, setErrorGeneral] = useState('')
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [generalError, setGeneralError] = useState('')
 
-  function cambiar(campo: keyof Valores) {
-    return (e: ChangeEvent<HTMLInputElement>) => setValores({ ...valores, [campo]: e.target.value })
+  function change(field: keyof Values) {
+    return (e: ChangeEvent<HTMLInputElement>) => setValues({ ...values, [field]: e.target.value })
   }
 
-  function enviar(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault()
-    setErrorGeneral('')
+    setGeneralError('')
 
-    const nuevos = validar(valores)
-    setErrores(nuevos)
-    if (Object.keys(nuevos).length > 0) return
+    const found = validate(values)
+    setErrors(found)
+    if (Object.keys(found).length > 0) return
 
-    const datos: DatosProducto = {
-      // Todavía no hay pantalla de categorías: al editar se conservan la
-      // categoría y los atributos que ya tenía el producto.
-      categoria_id: producto?.categoria_id ?? null,
-      atributos: producto?.atributos ?? {},
-      sku: valores.sku.trim(),
-      nombre: valores.nombre.trim(),
-      unidad: valores.unidad.trim(),
-      stock_minimo: Number(valores.stock_minimo),
-      // Un texto vacío se manda como null ("no tiene proveedor").
-      proveedor: valores.proveedor.trim() || null,
-      codigo_barras: valores.codigo_barras.trim() || null,
+    const input: ProductInput = {
+      // There is no categories screen yet: when editing, the product keeps
+      // the category and attributes it already had.
+      category_id: product?.category_id ?? null,
+      attributes: product?.attributes ?? {},
+      sku: values.sku.trim(),
+      name: values.name.trim(),
+      unit: values.unit.trim(),
+      min_stock: Number(values.min_stock),
+      // An empty text is sent as null ("has no supplier").
+      supplier: values.supplier.trim() || null,
+      barcode: values.barcode.trim() || null,
     }
 
-    mutacion.mutate(datos, {
-      onSuccess: (guardado) => navigate(`/productos/${guardado.id}`),
+    mutation.mutate(input, {
+      onSuccess: (saved) => navigate(`/products/${saved.id}`),
       onError: (error) => {
-        const { porCampo, general } = erroresDeLaApi(error)
-        setErrores(porCampo)
-        setErrorGeneral(general)
+        const { byField, general } = apiErrors(error)
+        setErrors(byField)
+        setGeneralError(general)
       },
     })
   }
 
-  const titulo = producto ? `Editar ${producto.nombre}` : 'Nuevo producto'
-  const volverA = producto ? `/productos/${producto.id}` : '/productos'
+  const title = product ? t('products.form.editTitle', { name: product.name }) : t('products.form.newTitle')
+  const backTo = product ? `/products/${product.id}` : '/products'
+  // Suggestions for the unit in the current language; anyone can type another one.
+  const units = t('products.form.units').split(',')
 
   return (
     <>
-      <Link to={volverA} className="volver">
-        ← Volver
+      <Link to={backTo} className="back-link">
+        {t('common.back')}
       </Link>
-      <header className="encabezado">
-        <h1>{titulo}</h1>
+      <header className="page-header">
+        <h1>{title}</h1>
       </header>
 
-      <form onSubmit={enviar} noValidate className="tarjeta formulario">
-        <div className="formulario__fila">
-          <Campo
-            etiqueta="SKU"
+      <form onSubmit={submit} noValidate className="card form">
+        <div className="form__row">
+          <Field
+            label={t('products.fields.sku')}
             autoFocus
-            ayuda="Tu código interno. No se puede repetir."
-            value={valores.sku}
-            onChange={cambiar('sku')}
-            error={errores.sku}
+            hint={t('products.form.skuHint')}
+            value={values.sku}
+            onChange={change('sku')}
+            error={errors.sku}
           />
-          <Campo
-            etiqueta="Código de barras"
-            ayuda="Opcional. Puedes escanearlo aquí."
-            value={valores.codigo_barras}
-            onChange={cambiar('codigo_barras')}
-            error={errores.codigo_barras}
-            // Un lector presiona Enter al final; aquí no queremos que eso
-            // envíe el formulario a medio llenar.
+          <Field
+            label={t('products.fields.barcode')}
+            hint={t('products.form.barcodeHint')}
+            value={values.barcode}
+            onChange={change('barcode')}
+            error={errors.barcode}
+            // A scanner presses Enter at the end; here we do not want that to
+            // submit a half-filled form.
             onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
           />
         </div>
 
-        <Campo etiqueta="Nombre" value={valores.nombre} onChange={cambiar('nombre')} error={errores.nombre} />
+        <Field label={t('products.fields.name')} value={values.name} onChange={change('name')} error={errors.name} />
 
-        <div className="formulario__fila">
-          <Campo
-            etiqueta="Unidad"
-            list="unidades"
-            value={valores.unidad}
-            onChange={cambiar('unidad')}
-            error={errores.unidad}
+        <div className="form__row">
+          <Field
+            label={t('products.fields.unit')}
+            list="units"
+            value={values.unit}
+            onChange={change('unit')}
+            error={errors.unit}
           />
-          {/* datalist da sugerencias pero deja escribir cualquier unidad. */}
-          <datalist id="unidades">
-            {UNIDADES.map((u) => (
+          {/* datalist gives suggestions but lets anyone type any unit. */}
+          <datalist id="units">
+            {units.map((u) => (
               <option key={u} value={u} />
             ))}
           </datalist>
-          <Campo
-            etiqueta="Stock mínimo"
+          <Field
+            label={t('products.fields.minStock')}
             type="number"
             min={0}
             step="any"
             inputMode="decimal"
-            ayuda="Por debajo de esta cantidad se marca en ámbar."
-            value={valores.stock_minimo}
-            onChange={cambiar('stock_minimo')}
-            error={errores.stock_minimo}
+            hint={t('products.form.minStockHint')}
+            value={values.min_stock}
+            onChange={change('min_stock')}
+            error={errors.min_stock}
           />
         </div>
 
-        <Campo etiqueta="Proveedor" ayuda="Opcional." value={valores.proveedor} onChange={cambiar('proveedor')} error={errores.proveedor} />
+        <Field
+          label={t('products.fields.supplier')}
+          hint={t('products.form.optional')}
+          value={values.supplier}
+          onChange={change('supplier')}
+          error={errors.supplier}
+        />
 
-        {errorGeneral && (
-          <p className="aviso aviso--error" role="alert">
-            {errorGeneral}
+        {generalError && (
+          <p className="notice notice--error" role="alert">
+            {generalError}
           </p>
         )}
 
-        <div className="formulario__acciones">
-          <Link to={volverA} className="boton">
-            Cancelar
+        <div className="form__actions">
+          <Link to={backTo} className="btn">
+            {t('common.cancel')}
           </Link>
-          <button type="submit" className="boton boton--principal" disabled={mutacion.isPending}>
-            {mutacion.isPending ? 'Guardando…' : producto ? 'Guardar cambios' : 'Crear producto'}
+          <button type="submit" className="btn btn--primary" disabled={mutation.isPending}>
+            {mutation.isPending ? t('products.form.saving') : product ? t('products.form.save') : t('products.form.create')}
           </button>
         </div>
       </form>
@@ -184,47 +189,49 @@ function ProductoForm({ producto }: { producto?: Producto }) {
   )
 }
 
-function validar(v: Valores): Errores {
-  const errores: Errores = {}
-  if (!v.sku.trim()) errores.sku = 'Escribe el SKU'
-  if (!v.nombre.trim()) errores.nombre = 'Escribe el nombre'
-  if (!v.unidad.trim()) errores.unidad = 'Escribe la unidad (und, caja, litro…)'
-  const minimo = Number(v.stock_minimo)
-  if (v.stock_minimo.trim() === '' || Number.isNaN(minimo)) errores.stock_minimo = 'Escribe un número'
-  else if (minimo < 0) errores.stock_minimo = 'No puede ser negativo'
-  return errores
+// validate runs on submit, so it reads the texts with i18n.t (outside a
+// component there is no useTranslation).
+function validate(v: Values): FieldErrors {
+  const errors: FieldErrors = {}
+  if (!v.sku.trim()) errors.sku = i18n.t('products.form.missingSku')
+  if (!v.name.trim()) errors.name = i18n.t('products.form.missingName')
+  if (!v.unit.trim()) errors.unit = i18n.t('products.form.missingUnit')
+  const min = Number(v.min_stock)
+  if (v.min_stock.trim() === '' || Number.isNaN(min)) errors.min_stock = i18n.t('products.form.notANumber')
+  else if (min < 0) errors.min_stock = i18n.t('fieldErrors.negative')
+  return errors
 }
 
-// erroresDeLaApi reparte un error de la API entre los campos del formulario
-// y un mensaje general para lo que no encaja en ningún campo.
-function erroresDeLaApi(error: Error): { porCampo: Errores; general: string } {
-  if (!(error instanceof ApiError)) return { porCampo: {}, general: mensajeDe(error) }
+// apiErrors splits an API error between the form's fields and a general
+// message for whatever does not fit any field.
+function apiErrors(error: Error): { byField: FieldErrors; general: string } {
+  if (!(error instanceof ApiError)) return { byField: {}, general: errorMessage(error) }
 
-  switch (error.codigo) {
-    case 'sku_repetido': // 409
-      return { porCampo: { sku: error.message }, general: '' }
-    case 'codigo_barras_repetido': // 409
-      return { porCampo: { codigo_barras: error.message }, general: '' }
-    case 'datos_invalidos': {
-      // detalles = { "sku": "es obligatorio", "atributos.diametro_mm": "..." }
-      const porCampo: Errores = {}
-      const otros: string[] = []
-      for (const [campo, problema] of Object.entries(error.detalles)) {
-        if (campo in camposDelFormulario) porCampo[campo as keyof Valores] = problema
-        else otros.push(`${campo}: ${problema}`)
+  switch (error.code) {
+    case 'duplicate_sku': // 409
+      return { byField: { sku: errorMessage(error) }, general: '' }
+    case 'duplicate_barcode': // 409
+      return { byField: { barcode: errorMessage(error) }, general: '' }
+    case 'invalid_input': {
+      // details = { "sku": "required", "attributes.diameter_mm": "must_be_number" }
+      const byField: FieldErrors = {}
+      const others: string[] = []
+      for (const [field, code] of Object.entries(error.details)) {
+        if (field in formFields) byField[field as keyof Values] = fieldErrorMessage(code)
+        else others.push(`${field}: ${fieldErrorMessage(code)}`)
       }
-      return { porCampo, general: otros.join('. ') }
+      return { byField, general: others.join('. ') }
     }
     default:
-      return { porCampo: {}, general: error.message }
+      return { byField: {}, general: errorMessage(error) }
   }
 }
 
-const camposDelFormulario: Record<keyof Valores, true> = {
+const formFields: Record<keyof Values, true> = {
   sku: true,
-  nombre: true,
-  unidad: true,
-  stock_minimo: true,
-  proveedor: true,
-  codigo_barras: true,
+  name: true,
+  unit: true,
+  min_stock: true,
+  supplier: true,
+  barcode: true,
 }

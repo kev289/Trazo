@@ -1,108 +1,105 @@
+import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { estadoStock, formatoNumero, useProducto, type EstadoStock } from './api'
-import { Cargando, ErrorConReintento } from '../../components/Estado'
-import { esError } from '../../lib/api'
+import { stockStatus, useProduct } from './api'
+import { ErrorWithRetry, Loading } from '../../components/Status'
+import { isApiError } from '../../lib/api'
+import { formatNumber } from '../../lib/format'
 
-const textoEstado: Record<EstadoStock, string> = {
-  agotado: 'Agotado',
-  bajo: 'Bajo el mínimo',
-  ok: 'OK',
-}
-
-export function ProductoDetallePage() {
-  // useParams lee el :id de la ruta /productos/:id
+export function ProductDetailPage() {
+  const { t } = useTranslation()
+  // useParams reads the :id of the route /products/:id
   const { id = '' } = useParams()
-  const consulta = useProducto(id)
+  const query = useProduct(id)
 
-  if (consulta.isPending) return <Cargando texto="Cargando producto…" />
-  if (consulta.isError) {
-    if (esError(consulta.error, 404)) {
+  if (query.isPending) return <Loading text={t('products.loadingOne')} />
+  if (query.isError) {
+    if (isApiError(query.error, 404)) {
       return (
-        <div className="estado">
-          <p>Ese producto no existe o es de otra empresa.</p>
-          <Link to="/productos">Volver a productos</Link>
+        <div className="state">
+          <p>{t('products.notFoundOrOtherCompany')}</p>
+          <Link to="/products">{t('products.backToProducts')}</Link>
         </div>
       )
     }
-    return <ErrorConReintento error={consulta.error} onReintentar={() => consulta.refetch()} />
+    return <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
   }
 
-  const p = consulta.data
-  const total = p.existencias.reduce((suma, e) => suma + e.cantidad, 0)
-  const atributos = Object.entries(p.atributos)
+  const p = query.data
+  const total = p.stock_levels.reduce((sum, level) => sum + level.quantity, 0)
+  const attributes = Object.entries(p.attributes)
 
-  // Peor estado entre todas las sedes, para el aviso de arriba.
-  const estados = p.existencias.map((e) => estadoStock(e.cantidad, p.stock_minimo))
-  const alerta = estados.includes('agotado') ? 'agotado' : estados.includes('bajo') ? 'bajo' : null
+  // Worst status across all sites, for the notice at the top.
+  const statuses = p.stock_levels.map((level) => stockStatus(level.quantity, p.min_stock))
+  const alert = statuses.includes('out') ? 'out' : statuses.includes('low') ? 'low' : null
 
   return (
     <>
-      <Link to="/productos" className="volver">
-        ← Productos
+      <Link to="/products" className="back-link">
+        {t('products.backToList')}
       </Link>
 
-      <header className="encabezado">
+      <header className="page-header">
         <div>
-          <p className="mono texto-suave">{p.sku}</p>
-          <h1>{p.nombre}</h1>
+          <p className="mono text-muted">{p.sku}</p>
+          <h1>{p.name}</h1>
         </div>
-        <Link to={`/productos/${p.id}/editar`} className="boton">
-          Editar
+        <Link to={`/products/${p.id}/edit`} className="btn">
+          {t('common.edit')}
         </Link>
       </header>
 
-      {alerta && (
-        <p className={`aviso aviso--${alerta === 'agotado' ? 'error' : 'alerta'}`} role="status">
-          {alerta === 'agotado'
-            ? 'Este producto está agotado en al menos una sede.'
-            : 'Este producto está por debajo del stock mínimo en al menos una sede.'}
+      {alert && (
+        <p className={`notice notice--${alert === 'out' ? 'error' : 'warning'}`} role="status">
+          {alert === 'out' ? t('products.detail.outAlert') : t('products.detail.lowAlert')}
         </p>
       )}
 
-      <div className="rejilla">
-        <section className="tarjeta">
-          <h2>Datos</h2>
-          <dl className="datos">
-            <dt>Unidad</dt>
-            <dd>{p.unidad}</dd>
-            <dt>Stock mínimo</dt>
-            <dd>{formatoNumero(p.stock_minimo)}</dd>
-            <dt>Proveedor</dt>
-            <dd>{p.proveedor ?? '—'}</dd>
-            <dt>Código de barras</dt>
-            <dd className="mono">{p.codigo_barras ?? '—'}</dd>
-            {atributos.map(([clave, valor]) => (
-              <Fila key={clave} clave={clave} valor={String(valor)} />
+      <div className="grid">
+        <section className="card">
+          <h2>{t('products.detail.data')}</h2>
+          <dl className="data">
+            <dt>{t('products.fields.unit')}</dt>
+            <dd>{p.unit}</dd>
+            <dt>{t('products.fields.minStock')}</dt>
+            <dd>{formatNumber(p.min_stock)}</dd>
+            <dt>{t('products.fields.supplier')}</dt>
+            <dd>{p.supplier ?? t('common.none')}</dd>
+            <dt>{t('products.fields.barcode')}</dt>
+            <dd className="mono">{p.barcode ?? t('common.none')}</dd>
+            {/* Attribute names come from the category's schema (data, not UI
+                text), so they are shown as they are. */}
+            {attributes.map(([key, value]) => (
+              <Row key={key} name={key} value={String(value)} />
             ))}
           </dl>
         </section>
 
-        <section className="tarjeta tarjeta--tabla">
-          <h2>Stock por sede</h2>
-          {p.existencias.length === 0 ? (
-            <p className="estado">Todavía no hay existencias. Aparecerán cuando se registren movimientos.</p>
+        <section className="card card--table">
+          <h2>{t('products.detail.stockBySite')}</h2>
+          {p.stock_levels.length === 0 ? (
+            <p className="state">{t('products.detail.noStock')}</p>
           ) : (
-            <table className="tabla">
+            <table className="table">
               <thead>
                 <tr>
-                  <th>Sede</th>
-                  <th className="ocultar-movil">Ubicación</th>
-                  <th className="num">Cantidad</th>
-                  <th>Estado</th>
+                  <th>{t('products.detail.site')}</th>
+                  <th className="hide-mobile">{t('products.detail.location')}</th>
+                  <th className="num">{t('products.detail.quantity')}</th>
+                  <th>{t('products.detail.status')}</th>
                 </tr>
               </thead>
               <tbody>
-                {p.existencias.map((e) => {
-                  const estado = estadoStock(e.cantidad, p.stock_minimo)
+                {p.stock_levels.map((level) => {
+                  const status = stockStatus(level.quantity, p.min_stock)
                   return (
-                    <tr key={e.sede_id}>
-                      <td>{e.sede_nombre}</td>
-                      <td className="ocultar-movil">{e.ubicacion ?? '—'}</td>
+                    <tr key={level.site_id}>
+                      <td>{level.site_name}</td>
+                      <td className="hide-mobile">{level.location ?? t('common.none')}</td>
                       <td className="num">
-                        {formatoNumero(e.cantidad)} {p.unidad}
+                        {formatNumber(level.quantity)} {p.unit}
                       </td>
                       <td>
-                        <span className={`insignia insignia--${estado}`}>{textoEstado[estado]}</span>
+                        <span className={`badge badge--${status}`}>{t(`products.stockStatus.${status}`)}</span>
                       </td>
                     </tr>
                   )
@@ -110,10 +107,10 @@ export function ProductoDetallePage() {
               </tbody>
               <tfoot>
                 <tr>
-                  <td>Total</td>
-                  <td className="ocultar-movil" />
+                  <td>{t('products.detail.total')}</td>
+                  <td className="hide-mobile" />
                   <td className="num">
-                    {formatoNumero(total)} {p.unidad}
+                    {formatNumber(total)} {p.unit}
                   </td>
                   <td />
                 </tr>
@@ -126,13 +123,13 @@ export function ProductoDetallePage() {
   )
 }
 
-// Fila devuelve <dt> y <dd> juntos dentro de un Fragment (<>...</>), sin un
-// div de por medio, porque un div dentro de <dl> rompería la lista.
-function Fila({ clave, valor }: { clave: string; valor: string }) {
+// Row returns <dt> and <dd> together inside a Fragment (<>...</>), without a
+// div in between, because a div inside <dl> would break the list.
+function Row({ name, value }: { name: string; value: string }) {
   return (
     <>
-      <dt>{clave.replaceAll('_', ' ')}</dt>
-      <dd>{valor}</dd>
+      <dt>{name.replaceAll('_', ' ')}</dt>
+      <dd>{value}</dd>
     </>
   )
 }

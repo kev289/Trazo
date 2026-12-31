@@ -1,45 +1,53 @@
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { useLogout, useSesion } from '../auth/api'
+import { useLogout, useSession } from '../auth/api'
+import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 
-// Por ahora Ajustes muestra la cuenta y permite cerrar sesión (antes eso
-// estaba al pie de la barra lateral, que ahora es el dock).
-export function AjustesPage() {
-  const { data: perfil } = useSesion()
+// For now Settings shows the account, the language and lets the person sign out.
+export function SettingsPage() {
+  const { t } = useTranslation()
+  const { data: profile } = useSession()
   const logout = useLogout()
   const navigate = useNavigate()
 
-  function salir() {
+  function signOut() {
     logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })
   }
 
   return (
     <>
-      <header className="encabezado">
-        <h1>Ajustes</h1>
+      <header className="page-header">
+        <h1>{t('settings.title')}</h1>
       </header>
 
-      {perfil && (
-        <section className="tarjeta formulario">
-          <h2>Tu cuenta</h2>
-          <dl className="datos">
-            <dt>Nombre</dt>
-            <dd>{perfil.usuario.nombre}</dd>
-            <dt>Correo</dt>
-            <dd>{perfil.usuario.correo ?? '—'}</dd>
-            <dt>Empresa</dt>
-            <dd>{perfil.organizacion.nombre}</dd>
-            <dt>Sede</dt>
-            <dd>{perfil.sede ? perfil.sede.nombre : 'Todas las sedes'}</dd>
-            <dt>Rol</dt>
-            <dd>{perfil.usuario.rol}</dd>
+      {profile && (
+        <section className="card form">
+          <h2>{t('settings.account')}</h2>
+          <dl className="data">
+            <dt>{t('settings.name')}</dt>
+            <dd>{profile.user.name}</dd>
+            <dt>{t('settings.email')}</dt>
+            <dd>{profile.user.email ?? t('common.none')}</dd>
+            <dt>{t('settings.company')}</dt>
+            <dd>{profile.organization.name}</dd>
+            <dt>{t('settings.site')}</dt>
+            <dd>{profile.site ? profile.site.name : t('settings.allSites')}</dd>
+            <dt>{t('settings.role')}</dt>
+            <dd>{t(`settings.roles.${profile.user.role}`)}</dd>
           </dl>
-          <div className="formulario__acciones">
-            <button type="button" className="boton" onClick={salir} disabled={logout.isPending}>
-              {logout.isPending ? 'Saliendo…' : 'Cerrar sesión'}
+          <div className="form__actions">
+            <button type="button" className="btn" onClick={signOut} disabled={logout.isPending}>
+              {logout.isPending ? t('settings.loggingOut') : t('settings.logout')}
             </button>
           </div>
         </section>
       )}
+
+      <section className="card form">
+        <h2>{t('settings.preferences')}</h2>
+        <p className="text-muted">{t('language.label')}</p>
+        <LanguageSwitcher />
+      </section>
     </>
   )
 }

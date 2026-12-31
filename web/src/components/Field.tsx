@@ -1,36 +1,36 @@
 import { useId, type InputHTMLAttributes } from 'react'
 
-// Campo es un input con su etiqueta y su mensaje de error.
-// Recibe cualquier prop de <input> (type, value, onChange, autoFocus...) y
-// se la pasa tal cual con {...props}.
+// Field is an input with its label and its error message.
+// It takes any <input> prop (type, value, onChange, autoFocus...) and passes
+// it along as is with {...props}.
 type Props = InputHTMLAttributes<HTMLInputElement> & {
-  etiqueta: string
+  label: string
   error?: string
-  ayuda?: string
+  hint?: string
 }
 
-export function Campo({ etiqueta, error, ayuda, ...props }: Props) {
-  // useId genera un id único para unir label, input y mensajes (accesibilidad:
-  // el lector de pantalla lee el error cuando el input tiene el foco).
+export function Field({ label, error, hint, ...props }: Props) {
+  // useId generates a unique id to join label, input and messages
+  // (accessibility: the screen reader reads the error when the input has focus).
   const id = useId()
-  const idMensaje = `${id}-mensaje`
+  const messageId = `${id}-message`
 
   return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
       <input
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error || ayuda ? idMensaje : undefined}
+        aria-describedby={error || hint ? messageId : undefined}
         {...props}
       />
       {error ? (
-        <p id={idMensaje} className="campo__error">
+        <p id={messageId} className="field__error">
           {error}
         </p>
-      ) : ayuda ? (
-        <p id={idMensaje} className="campo__ayuda">
-          {ayuda}
+      ) : hint ? (
+        <p id={messageId} className="field__hint">
+          {hint}
         </p>
       ) : null}
     </div>

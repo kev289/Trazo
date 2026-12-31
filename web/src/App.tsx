@@ -1,41 +1,43 @@
+import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes } from 'react-router'
+import { ComingSoon } from './components/ComingSoon'
 import { Layout } from './components/Layout'
-import { Pronto } from './components/Pronto'
-import { AjustesPage } from './features/ajustes/AjustesPage'
 import { LoginPage } from './features/auth/LoginPage'
-import { RegistroPage } from './features/auth/RegistroPage'
-import { RutaProtegida } from './features/auth/RutaProtegida'
-import { ProductoDetallePage } from './features/productos/ProductoDetallePage'
-import { ProductoFormPage } from './features/productos/ProductoFormPage'
-import { ProductosPage } from './features/productos/ProductosPage'
+import { ProtectedRoute } from './features/auth/ProtectedRoute'
+import { SignupPage } from './features/auth/SignupPage'
+import { ProductDetailPage } from './features/products/ProductDetailPage'
+import { ProductFormPage } from './features/products/ProductFormPage'
+import { ProductsPage } from './features/products/ProductsPage'
+import { SettingsPage } from './features/settings/SettingsPage'
 
-// Mapa de rutas de la app. Las rutas anidadas heredan lo de su padre:
-// todo lo que está dentro de <RutaProtegida> exige sesión, y todo lo que está
-// dentro de <Layout> se pinta con el dock.
+// The app's route map. Nested routes inherit from their parent: everything
+// inside <ProtectedRoute> requires a session, and everything inside <Layout>
+// is drawn with the dock.
 export default function App() {
+  const { t } = useTranslation()
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/registro" element={<RegistroPage />} />
+      <Route path="/signup" element={<SignupPage />} />
 
-      <Route element={<RutaProtegida />}>
+      <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route path="/productos" element={<ProductosPage />} />
-          <Route path="/productos/nuevo" element={<ProductoFormPage />} />
-          <Route path="/productos/:id" element={<ProductoDetallePage />} />
-          <Route path="/productos/:id/editar" element={<ProductoFormPage />} />
-          <Route path="/ajustes" element={<AjustesPage />} />
+          <Route path="/products" element={<ProductsPage />} />
+          <Route path="/products/new" element={<ProductFormPage />} />
+          <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route path="/products/:id/edit" element={<ProductFormPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
 
-          {/* Secciones del dock que todavía no están hechas. */}
-          <Route path="/inicio" element={<Pronto titulo="Inicio" texto="Aquí irá el resumen del inventario: lo que está bajo el mínimo y los últimos movimientos." />} />
-          <Route path="/movimientos" element={<Pronto titulo="Movimientos" texto="Aquí se registrarán las entradas, salidas y transferencias entre sedes." />} />
-          <Route path="/escanear" element={<Pronto titulo="Escanear" texto="Aquí se registrará un movimiento con la cámara o con un lector de código." />} />
-          <Route path="/alertas" element={<Pronto titulo="Alertas" texto="Aquí saldrán los productos agotados o por debajo del stock mínimo." />} />
+          {/* Dock sections that are not built yet. */}
+          <Route path="/home" element={<ComingSoon title={t('nav.home')} text={t('comingSoon.home')} />} />
+          <Route path="/movements" element={<ComingSoon title={t('nav.movements')} text={t('comingSoon.movements')} />} />
+          <Route path="/scan" element={<ComingSoon title={t('nav.scan')} text={t('comingSoon.scan')} />} />
+          <Route path="/alerts" element={<ComingSoon title={t('nav.alerts')} text={t('comingSoon.alerts')} />} />
         </Route>
       </Route>
 
-      {/* Cualquier otra ruta (incluida "/") lleva a productos. */}
-      <Route path="*" element={<Navigate to="/productos" replace />} />
+      {/* Any other route (including "/") goes to products. */}
+      <Route path="*" element={<Navigate to="/products" replace />} />
     </Routes>
   )
 }

@@ -1,143 +1,148 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { buscarPorCodigo, formatoNumero, LIMITE_POR_PAGINA, useProductos } from './api'
-import { Cargando, ErrorConReintento, mensajeDe } from '../../components/Estado'
-import { esError } from '../../lib/api'
+import { findByCode, PAGE_SIZE, useProducts } from './api'
+import { ErrorWithRetry, Loading } from '../../components/Status'
+import { isApiError } from '../../lib/api'
+import { errorMessage } from '../../lib/errors'
+import { formatNumber } from '../../lib/format'
 import { useDebounce } from '../../lib/useDebounce'
 
-export function ProductosPage() {
+export function ProductsPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
 
-  // La búsqueda y la página viven en la URL (/productos?q=tornillo&pagina=2).
-  // Así se puede recargar, compartir el enlace o volver atrás sin perderlas.
+  // The search and the page live in the URL (/products?q=screw&page=2).
+  // That way the page can be reloaded, the link shared or the back button used
+  // without losing them.
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
-  const pagina = Math.max(1, Number(params.get('pagina')) || 1)
+  const page = Math.max(1, Number(params.get('page')) || 1)
 
-  // Lo que hay escrito en el buscador. Se pasa a la URL con un pequeño retraso.
-  const [texto, setTexto] = useState(q)
-  const textoRetrasado = useDebounce(texto.trim(), 300)
-  const [aviso, setAviso] = useState('')
+  // What is typed in the search box. It goes to the URL with a small delay.
+  const [text, setText] = useState(q)
+  const delayedText = useDebounce(text.trim(), 300)
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    if (textoRetrasado !== q) {
-      // replace: no llenar el historial con una entrada por cada búsqueda.
-      setParams(textoRetrasado ? { q: textoRetrasado } : {}, { replace: true })
+    if (delayedText !== q) {
+      // replace: do not fill the history with one entry per search.
+      setParams(delayedText ? { q: delayedText } : {}, { replace: true })
     }
-    // Solo depende de lo escrito: q se lee tal como está en este render.
-  }, [textoRetrasado])
+    // It only depends on what is typed: q is read as it is in this render.
+  }, [delayedText])
 
-  const consulta = useProductos(q, pagina)
+  const query = useProducts(q, page)
 
-  // Enter en el buscador: si lo escrito es exactamente un SKU o código de
-  // barras, abre ese producto. Es lo que pasa con un lector de código, que
-  // "escribe" el código y presiona Enter solo.
-  async function alPresionarEnter(e: FormEvent) {
+  // Enter in the search box: if what is typed is exactly a SKU or barcode, it
+  // opens that product. That is what happens with a barcode scanner, which
+  // "types" the code and presses Enter by itself.
+  async function onEnter(e: FormEvent) {
     e.preventDefault()
-    const codigo = texto.trim()
-    if (!codigo) return
-    setAviso('')
+    const code = text.trim()
+    if (!code) return
+    setNotice('')
     try {
-      const producto = await buscarPorCodigo(codigo)
-      navigate(`/productos/${producto.id}`)
+      const product = await findByCode(code)
+      navigate(`/products/${product.id}`)
     } catch (error) {
-      if (esError(error, 404)) {
-        setAviso(`Ningún producto tiene el código exacto «${codigo}». Abajo ves los más parecidos.`)
-        setParams({ q: codigo }, { replace: true }) // buscar ya, sin esperar el retraso
+      if (isApiError(error, 404)) {
+        setNotice(t('products.noExactCode', { code }))
+        setParams({ q: code }, { replace: true }) // search now, without waiting for the delay
       } else {
-        setAviso(mensajeDe(error))
+        setNotice(errorMessage(error))
       }
     }
   }
 
-  function irAPagina(n: number) {
-    setParams(q ? { q, pagina: String(n) } : { pagina: String(n) })
+  function goToPage(n: number) {
+    setParams(q ? { q, page: String(n) } : { page: String(n) })
   }
 
-  const productos = consulta.data?.productos ?? []
-  // La API no dice cuántos hay en total. Si llegó una página llena,
-  // probablemente hay otra; si llegó incompleta, es la última.
-  const haySiguiente = productos.length === LIMITE_POR_PAGINA
+  const products = query.data?.products ?? []
+  // The API does not say how many there are in total. If a full page arrived,
+  // there is probably another one; if it came short, it is the last one.
+  const hasNext = products.length === PAGE_SIZE
 
   return (
     <>
-      <header className="encabezado">
-        <h1>Productos</h1>
-        <Link to="/productos/nuevo" className="boton boton--principal">
-          Nuevo producto
+      <header className="page-header">
+        <h1>{t('products.title')}</h1>
+        <Link to="/products/new" className="btn btn--primary">
+          {t('products.new')}
         </Link>
       </header>
 
-      <form onSubmit={alPresionarEnter} className="buscador" role="search">
-        <label htmlFor="buscar" className="oculto">
-          Buscar productos
+      <form onSubmit={onEnter} className="search" role="search">
+        <label htmlFor="search" className="sr-only">
+          {t('products.searchLabel')}
         </label>
         <input
-          id="buscar"
+          id="search"
           type="search"
           autoFocus
           autoComplete="off"
-          placeholder="Busca por nombre o SKU, o escanea un código y presiona Enter"
-          value={texto}
+          placeholder={t('products.searchPlaceholder')}
+          value={text}
           onChange={(e) => {
-            setTexto(e.target.value)
-            setAviso('')
+            setText(e.target.value)
+            setNotice('')
           }}
         />
-        {consulta.isFetching && !consulta.isPending && <span className="spinner" aria-label="Buscando" />}
+        {query.isFetching && !query.isPending && <span className="spinner" aria-label={t('products.searching')} />}
       </form>
 
-      {aviso && (
-        <p className="aviso" role="status">
-          {aviso}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
         </p>
       )}
 
-      {consulta.isPending ? (
-        <Cargando texto="Cargando productos…" />
-      ) : consulta.isError ? (
-        <ErrorConReintento error={consulta.error} onReintentar={() => consulta.refetch()} />
-      ) : productos.length === 0 ? (
-        <SinResultados q={q} pagina={pagina} />
+      {query.isPending ? (
+        <Loading text={t('products.loadingList')} />
+      ) : query.isError ? (
+        <ErrorWithRetry error={query.error} onRetry={() => query.refetch()} />
+      ) : products.length === 0 ? (
+        <NoResults q={q} page={page} />
       ) : (
         <>
-          <div className="tarjeta tarjeta--tabla">
-            <table className="tabla">
+          <div className="card card--table">
+            <table className="table">
               <thead>
                 <tr>
-                  <th>SKU</th>
-                  <th>Nombre</th>
-                  <th>Unidad</th>
-                  <th className="num">Stock mínimo</th>
-                  <th className="ocultar-movil">Proveedor</th>
+                  <th>{t('products.fields.sku')}</th>
+                  <th>{t('products.fields.name')}</th>
+                  <th>{t('products.fields.unit')}</th>
+                  <th className="num">{t('products.fields.minStock')}</th>
+                  <th className="hide-mobile">{t('products.fields.supplier')}</th>
                 </tr>
               </thead>
               <tbody>
-                {productos.map((p) => (
-                  // key ayuda a React a saber qué fila es cuál entre renders.
-                  <tr key={p.id} onClick={() => navigate(`/productos/${p.id}`)} className="fila-enlace">
+                {products.map((p) => (
+                  // key helps React know which row is which between renders.
+                  <tr key={p.id} onClick={() => navigate(`/products/${p.id}`)} className="row-link">
                     <td className="mono">{p.sku}</td>
                     <td>
-                      <Link to={`/productos/${p.id}`} onClick={(e) => e.stopPropagation()}>
-                        {p.nombre}
+                      <Link to={`/products/${p.id}`} onClick={(e) => e.stopPropagation()}>
+                        {p.name}
                       </Link>
                     </td>
-                    <td>{p.unidad}</td>
-                    <td className="num">{formatoNumero(p.stock_minimo)}</td>
-                    <td className="ocultar-movil">{p.proveedor ?? '—'}</td>
+                    <td>{p.unit}</td>
+                    <td className="num">{formatNumber(p.min_stock)}</td>
+                    <td className="hide-mobile">{p.supplier ?? t('common.none')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          <nav className="paginacion" aria-label="Páginas">
-            <button type="button" className="boton" disabled={pagina <= 1} onClick={() => irAPagina(pagina - 1)}>
-              Anterior
+          <nav className="pagination" aria-label={t('products.pages')}>
+            <button type="button" className="btn" disabled={page <= 1} onClick={() => goToPage(page - 1)}>
+              {t('products.previous')}
             </button>
-            <span>Página {pagina}</span>
-            <button type="button" className="boton" disabled={!haySiguiente} onClick={() => irAPagina(pagina + 1)}>
-              Siguiente
+            <span>{t('products.page', { page })}</span>
+            <button type="button" className="btn" disabled={!hasNext} onClick={() => goToPage(page + 1)}>
+              {t('products.next')}
             </button>
           </nav>
         </>
@@ -146,18 +151,19 @@ export function ProductosPage() {
   )
 }
 
-function SinResultados({ q, pagina }: { q: string; pagina: number }) {
+function NoResults({ q, page }: { q: string; page: number }) {
+  const { t } = useTranslation()
   if (q) {
-    return <p className="estado">No encontramos productos parecidos a «{q}».</p>
+    return <p className="state">{t('products.noMatches', { q })}</p>
   }
-  if (pagina > 1) {
-    return <p className="estado">No hay más productos.</p>
+  if (page > 1) {
+    return <p className="state">{t('products.noMorePages')}</p>
   }
   return (
-    <div className="estado">
-      <p>Aún no hay productos en tu inventario.</p>
-      <Link to="/productos/nuevo" className="boton boton--principal">
-        Crear el primero
+    <div className="state">
+      <p>{t('products.empty')}</p>
+      <Link to="/products/new" className="btn btn--primary">
+        {t('products.createFirst')}
       </Link>
     </div>
   )

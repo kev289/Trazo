@@ -1,71 +1,73 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { useLogin, useSesion } from './api'
-import { MarcoAuth } from './MarcoAuth'
-import { Campo } from '../../components/Campo'
-import { mensajeDe } from '../../components/Estado'
+import { useLogin, useSession } from './api'
+import { AuthFrame } from './AuthFrame'
+import { Field } from '../../components/Field'
+import { errorMessage } from '../../lib/errors'
 
 export function LoginPage() {
-  const sesion = useSesion()
+  const { t } = useTranslation()
+  const session = useSession()
   const login = useLogin()
   const navigate = useNavigate()
   const location = useLocation()
 
-  // Estado del formulario: un useState por campo. Son "inputs controlados":
-  // React guarda el valor y el input solo lo muestra.
-  const [correo, setCorreo] = useState('')
-  const [contrasena, setContrasena] = useState('')
+  // Form state: one useState per field. They are "controlled inputs": React
+  // keeps the value and the input only shows it.
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
 
-  // A dónde volver después de entrar (lo guardó RutaProtegida).
-  const desde: string = location.state?.desde ?? '/productos'
+  // Where to go back to after signing in (ProtectedRoute saved it).
+  const from: string = location.state?.from ?? '/products'
 
-  // Si ya hay sesión, el login no tiene sentido: directo a la app.
-  if (sesion.data) {
-    return <Navigate to={desde} replace />
+  // If there is already a session, the login makes no sense: straight to the app.
+  if (session.data) {
+    return <Navigate to={from} replace />
   }
 
-  function enviar(e: FormEvent) {
-    e.preventDefault() // sin esto el navegador recarga la página
-    login.mutate({ correo, contrasena }, { onSuccess: () => navigate(desde, { replace: true }) })
+  function submit(e: FormEvent) {
+    e.preventDefault() // without this the browser reloads the page
+    login.mutate({ email, password }, { onSuccess: () => navigate(from, { replace: true }) })
   }
 
   return (
-    <MarcoAuth titulo="Inicia sesión">
-      <form onSubmit={enviar} noValidate>
-        <Campo
-          etiqueta="Correo"
+    <AuthFrame title={t('auth.login.title')}>
+      <form onSubmit={submit} noValidate>
+        <Field
+          label={t('auth.email')}
           type="email"
           autoComplete="email"
           autoFocus
           required
-          value={correo}
-          onChange={(e) => setCorreo(e.target.value)}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
         />
-        <Campo
-          etiqueta="Contraseña"
+        <Field
+          label={t('auth.password')}
           type="password"
           autoComplete="current-password"
           required
-          value={contrasena}
-          onChange={(e) => setContrasena(e.target.value)}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
         />
 
-        {/* El backend ya manda mensajes claros: "correo o contraseña
-            incorrectos", "demasiados intentos fallidos..." */}
+        {/* The API answers with a code (invalid_credentials,
+            too_many_attempts...) and errorMessage translates it. */}
         {login.isError && (
-          <p className="aviso aviso--error" role="alert">
-            {mensajeDe(login.error)}
+          <p className="notice notice--error" role="alert">
+            {errorMessage(login.error)}
           </p>
         )}
 
-        <button type="submit" className="boton boton--principal boton--ancho" disabled={login.isPending}>
-          {login.isPending ? 'Entrando…' : 'Entrar'}
+        <button type="submit" className="btn btn--primary btn--wide" disabled={login.isPending}>
+          {login.isPending ? t('auth.login.submitting') : t('auth.login.submit')}
         </button>
       </form>
 
-      <p className="auth__pie">
-        ¿Tu empresa aún no usa Trazo? <Link to="/registro">Regístrala</Link>
+      <p className="auth__footer">
+        {t('auth.login.noAccount')} <Link to="/signup">{t('auth.login.signupLink')}</Link>
       </p>
-    </MarcoAuth>
+    </AuthFrame>
   )
 }

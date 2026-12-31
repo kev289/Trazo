@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react'
 import { Logo } from '../../components/Logo'
+import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 
-// MarcoAuth es el fondo común del login y del registro: logo arriba y una
-// tarjeta centrada con el formulario.
-export function MarcoAuth({ titulo, children }: { titulo: string; children: ReactNode }) {
+// AuthFrame is the shared background of sign-in and sign-up: logo on top, a
+// centered card with the form and the language switcher below.
+export function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="auth">
-      <div className="auth__caja">
-        <Logo variante="completo" className="auth__logo" />
-        <div className="tarjeta">
-          <h1 className="auth__titulo">{titulo}</h1>
+      <div className="auth__box">
+        <Logo variant="full" className="auth__logo" />
+        <div className="card">
+          <h1 className="auth__title">{title}</h1>
           {children}
         </div>
+        <LanguageSwitcher className="auth__language" />
       </div>
     </div>
   )

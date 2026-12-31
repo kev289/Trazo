@@ -1,12 +1,12 @@
-// Pantalla para las secciones del dock que todavía no existen.
-export function Pronto({ titulo, texto }: { titulo: string; texto: string }) {
+// Screen for the dock sections that do not exist yet.
+export function ComingSoon({ title, text }: { title: string; text: string }) {
   return (
     <>
-      <header className="encabezado">
-        <h1>{titulo}</h1>
+      <header className="page-header">
+        <h1>{title}</h1>
       </header>
-      <div className="tarjeta estado">
-        <p>{texto}</p>
+      <div className="card state">
+        <p>{text}</p>
       </div>
     </>
   )

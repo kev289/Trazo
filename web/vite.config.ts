@@ -4,15 +4,15 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // En desarrollo el front (localhost:5173) le pide todo a /api y Vite lo
-    // reenvía a la API de Go (localhost:8080) quitándole el /api.
-    //   /api/productos  ->  http://localhost:8080/productos
-    // Así el navegador cree que front y API son el mismo sitio, y la cookie
-    // de sesión (HttpOnly, SameSite=Lax) viaja sola sin configurar CORS.
+    // In development the frontend (localhost:5173) asks /api for everything and
+    // Vite forwards it to the Go API (localhost:8080) without the /api.
+    //   /api/products  ->  http://localhost:8080/products
+    // That way the browser thinks frontend and API are the same site, and the
+    // session cookie (HttpOnly, SameSite=Lax) travels by itself without setting up CORS.
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
-        rewrite: (ruta) => ruta.replace(/^\/api/, ''),
+        rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
   },
