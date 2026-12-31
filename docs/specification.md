@@ -91,6 +91,7 @@ The three versions together make the full MVP. Then it is shown to customers, wh
   4. A cheap vision model only as a fallback when the above is not enough.
   5. **The operator confirms** before saving. Nothing is saved on its own.
 - **Search by photo**: take a photo of a part and look for similar products with image embeddings.
+- **Damage reports**: anyone can report a damaged part: which product, at which site and location, a photo, who reports it and a status (reported, reviewed, closed). Each report creates a stock out movement of a new type `damage` in the same transaction, so the stock stays right without anyone subtracting it by hand. It also gives reports of how much is lost per site or area. It needs `damage` added to the `type` CHECK of `movements`.
 
 ### v3: 3D viewer
 
@@ -98,6 +99,7 @@ The three versions together make the full MVP. Then it is shown to customers, wh
 - Labels anchored to points of the model that show the product's attributes: diameter, length, standard or reverse thread, head type.
 - **The measurements do not come from the 3D scan.** They come from the attributes entered when the product is registered. The model is only the shape; at registration, each attribute is anchored to a point of the model.
 - Path to get the model: 360° photo with a ruler → photogrammetry or Gaussian splatting.
+- **Comments** attached to a damage report or a product (for example "I already ordered the spare part"), pushed live through the same WebSocket hub as the stock. Not a general chat: people already use WhatsApp or Teams for that, and a chat is a lot of work (read receipts, files, moderation) for little gain.
 
 ## 5. Out of scope
 
