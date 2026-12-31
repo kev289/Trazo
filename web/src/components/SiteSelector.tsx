@@ -10,7 +10,7 @@ import { cx } from '../lib/ui'
 // A pill with a pin, the site's name and, for an admin, a chevron. The menu
 // hangs below it, on the right.
 const pill =
-  'inline-flex min-h-control items-center gap-2 rounded-full border bg-surface px-4 text-sm font-semibold text-fg [&_svg]:size-[18px]'
+  'inline-flex min-h-control items-center whitespace-nowrap gap-2 rounded-full border bg-surface px-4 text-sm font-semibold text-fg [&_svg]:size-[18px]'
 const menuClass =
   'absolute right-0 top-[calc(100%+8px)] z-30 grid min-w-[240px] animate-fade-in gap-0.5 rounded-lg border border-line bg-surface p-1.5 shadow-float'
 const optionClass =

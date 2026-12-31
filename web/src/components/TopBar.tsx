@@ -8,7 +8,7 @@ import { SiteSelector } from './SiteSelector'
 import { UserMenu } from './UserMenu'
 import { ui } from '../lib/ui'
 
-// TopBar sits at the top right, beside the dock: the live connection sign,
+// TopBar is a row under the dock, on the right (there is no room beside it): the live connection sign,
 // the language (ES / EN), the light / dark theme, the current site and the
 // user menu.
 export function TopBar({ live }: { live: Status }) {
@@ -18,7 +18,7 @@ export function TopBar({ live }: { live: Status }) {
   const other = language === 'es' ? 'en' : 'es'
 
   return (
-    <div className="fixed right-[18px] top-[18px] z-[21] flex items-center gap-2 max-xl:static max-xl:justify-end max-xl:px-[18px] max-xl:pt-[18px] max-md:px-3 max-md:pt-3">
+    <div className="relative z-10 mx-auto flex max-w-[1200px] flex-wrap items-center justify-end gap-2 px-8 pt-[96px] max-md:px-4 max-md:pt-3">
       <LiveStatus status={live} />
       <button
         type="button"

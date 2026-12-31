@@ -4,7 +4,8 @@ import { Dock } from './Dock'
 import { TopBar } from './TopBar'
 
 // Layout is the frame of the signed-in app: the floating dock on top (at the
-// bottom on phones), the live sign, language and theme at the top right, and
+// bottom on phones), the top bar under it (live sign, language, theme, site
+// and user), and
 // each screen's content below (<Outlet />).
 export function Layout() {
   // One live connection for the whole signed-in app; it closes on logout,
@@ -14,7 +15,7 @@ export function Layout() {
     <div className="min-h-screen">
       <Dock />
       <TopBar live={live} />
-      <main className="mx-auto max-w-[1200px] px-8 pb-12 pt-[120px] max-xl:pt-[72px] max-md:px-4 max-md:pb-[104px] max-md:pt-4">
+      <main className="mx-auto max-w-[1200px] px-8 pb-12 pt-4 max-md:px-4 max-md:pb-[104px] max-md:pt-4">
         <Outlet />
       </main>
     </div>

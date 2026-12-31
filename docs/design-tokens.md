@@ -74,10 +74,11 @@ The dark theme follows the device until the person picks one with the toggle in 
 
 ## Navigation
 
-Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. The top bar on the right holds the live sign, ES / EN, the theme toggle and the site selector. No sidebar.
+Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. A top bar in its own row under the dock, aligned to the right (on phones it is the first row, and wraps), holds the live sign, ES / EN, the theme toggle, the site selector and the user menu (name, role and sign out). No sidebar.
 
 ## Screens of v0.2.0
 
+- **Selects** (`components/Select.tsx`, keyboard and state in `lib/useSelect.ts`): the app draws its own instead of the native `<select>`. Arrows, Home, End and typing move, Enter, Space or Tab choose, Escape closes. The highlighted option has an inset teal ring and the chosen one a check.
 - **Site selector** (`components/SiteSelector.tsx`, state in `features/sites/currentSite.ts`): a pill with a pin at the top right. An admin picks a site or "All sites"; an operator only sees their own site. The choice is saved (`trazo.site`) and every screen follows it: the Products stock, the movement history, the home title and recent movements, the side panel's default site and the kiosk.
 - **Movement side panel** (`features/movements/MovementPanel.tsx`): opens from the right with the movement form (same `POST /movements` and `POST /transfers`, same idempotency key), with a stepper for the quantity and what will be left at the site. Escape, the close button or the scrim close it; focus goes back to the button that opened it. When saved, it closes and a notice confirms it.
 - **Kiosk** (`/kiosk`, `features/kiosk/`): full screen, no dock. A USB scanner types into the big field; the product shows with its stock at the kiosk site in `text-num`, and two 128 px buttons, Entry (teal) and Exit, open the side panel. "Exit kiosk" leaves full screen and goes back to Home. An admin on "All sites" is asked to pick the kiosk's site first.
