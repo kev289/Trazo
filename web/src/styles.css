@@ -401,6 +401,35 @@ input[aria-invalid='true'] {
   padding: 104px 2rem 2.5rem; /* leaves room for the dock on top */
 }
 
+/* Live connection sign (features/live/LiveStatus.tsx): small, top right. */
+.live-status {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--gray-text);
+}
+
+.live-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gray-line);
+}
+
+.live-status--live .live-status__dot {
+  background: var(--teal);
+}
+
+.live-status--reconnecting .live-status__dot {
+  background: var(--amber);
+}
+
 /* ---------- Dock ---------- */
 /* It floats at the top center. The white bar always has the same size; when an
    icon grows, it sticks out below the bar (like the macOS Dock, but downward

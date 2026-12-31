@@ -15,6 +15,8 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         rewrite: (path) => path.replace(/^\/api/, ''),
+        // Also forwards WebSockets: /api/ws -> ws://localhost:8080/ws (live stock).
+        ws: true,
       },
     },
   },
