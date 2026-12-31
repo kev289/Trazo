@@ -4,28 +4,30 @@ import { BrowserRouter } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { ApiError } from './lib/api'
-import { claveSesion } from './features/auth/api'
+import { sessionKey } from './features/auth/api'
+// Importing i18n starts it before the first render, with the saved language.
+import './i18n'
 import './styles.css'
 
-// Si cualquier petición responde "sin_sesion" (la cookie venció o se cerró la
-// sesión en otro lado), marcamos la sesión como cerrada. RutaProtegida lo ve
-// y manda al login. Así no hay que revisar el 401 en cada pantalla.
-function alFallar(error: Error) {
-  if (error instanceof ApiError && error.codigo === 'sin_sesion') {
-    queryClient.setQueryData(claveSesion, null)
+// If any request answers "no_session" (the cookie expired or the session was
+// ended somewhere else), we mark the session as ended. ProtectedRoute sees it
+// and sends the person to the login. That way no screen has to check the 401.
+function onError(error: Error) {
+  if (error instanceof ApiError && error.code === 'no_session') {
+    queryClient.setQueryData(sessionKey, null)
   }
 }
 
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: alFallar }),
-  mutationCache: new MutationCache({ onError: alFallar }),
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     queries: {
-      // Un error 4xx (no existe, sin permiso...) no se arregla reintentando.
-      // Los demás (servidor caído, sin red) se reintentan hasta 2 veces.
-      retry: (intentos, error) => {
+      // A 4xx error (not found, forbidden...) is not fixed by retrying.
+      // The rest (server down, no network) are retried up to 2 times.
+      retry: (attempts, error) => {
         if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
-        return intentos < 2
+        return attempts < 2
       },
     },
   },

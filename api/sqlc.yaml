@@ -8,15 +8,10 @@ sql:
         package: "sqlcdb"
         out: "internal/platform/db/sqlcdb"
         sql_package: "pgx/v5"
-        # Columnas que aceptan null (proveedor, codigo_barras...) salen como
-        # punteros (*string) en vez de tipos pgtype. nil = null.
+        # Nullable columns (supplier, barcode...) come out as pointers
+        # (*string) instead of pgtype types. nil = null.
         emit_pointers_for_null_types: true
-        # sqlc pasa el nombre de la tabla a singular quitando la "s" final, y en
-        # español eso no siempre sirve ("sesiones" -> "Sesione").
-        rename:
-          organizacione: Organizacion
-          sesione: Sesion
-        # Cambiamos algunos tipos de Postgres por tipos de Go más cómodos.
+        # Some Postgres types are swapped for handier Go types.
         overrides:
           - db_type: "uuid"
             go_type: "github.com/google/uuid.UUID"
@@ -26,7 +21,7 @@ sql:
               import: "github.com/google/uuid"
               type: "UUID"
               pointer: true
-          # numeric como float64: suficiente para cantidades de inventario.
+          # numeric as float64: enough for inventory quantities.
           - db_type: "pg_catalog.numeric"
             go_type: "float64"
           - db_type: "timestamptz"

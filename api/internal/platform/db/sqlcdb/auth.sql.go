@@ -12,254 +12,254 @@ import (
 	"github.com/google/uuid"
 )
 
-const borrarSesion = `-- name: BorrarSesion :exec
-DELETE FROM sesiones
-WHERE token_hash = $1
-`
+const createOrganization = `-- name: CreateOrganization :one
 
-func (q *Queries) BorrarSesion(ctx context.Context, tokenHash []byte) error {
-	_, err := q.db.Exec(ctx, borrarSesion, tokenHash)
-	return err
-}
-
-const borrarSesionesDeUsuario = `-- name: BorrarSesionesDeUsuario :exec
-DELETE FROM sesiones
-WHERE org_id = $1 AND usuario_id = $2
-`
-
-type BorrarSesionesDeUsuarioParams struct {
-	OrgID     uuid.UUID
-	UsuarioID uuid.UUID
-}
-
-func (q *Queries) BorrarSesionesDeUsuario(ctx context.Context, arg BorrarSesionesDeUsuarioParams) error {
-	_, err := q.db.Exec(ctx, borrarSesionesDeUsuario, arg.OrgID, arg.UsuarioID)
-	return err
-}
-
-const borrarSesionesVencidas = `-- name: BorrarSesionesVencidas :exec
-DELETE FROM sesiones
-WHERE expira_en <= now()
-`
-
-func (q *Queries) BorrarSesionesVencidas(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, borrarSesionesVencidas)
-	return err
-}
-
-const crearOrganizacion = `-- name: CrearOrganizacion :one
-
-INSERT INTO organizaciones (nombre)
+INSERT INTO organizations (name)
 VALUES ($1)
-RETURNING id, nombre, creado_en
+RETURNING id, name, created_at
 `
 
-// Consultas del módulo auth: registro de empresa, login y sesiones.
+// Queries for the auth module: company sign-up, login and sessions.
 //
-// Ninguna consulta devuelve contrasena_hash salvo ObtenerCredenciales, que es
-// la única que lo necesita (para comparar en el login).
-func (q *Queries) CrearOrganizacion(ctx context.Context, nombre string) (Organizacion, error) {
-	row := q.db.QueryRow(ctx, crearOrganizacion, nombre)
-	var i Organizacion
-	err := row.Scan(&i.ID, &i.Nombre, &i.CreadoEn)
+// No query returns password_hash except GetCredentials, the only one that
+// needs it (to compare at login).
+func (q *Queries) CreateOrganization(ctx context.Context, name string) (Organization, error) {
+	row := q.db.QueryRow(ctx, createOrganization, name)
+	var i Organization
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
 }
 
-const crearSede = `-- name: CrearSede :one
-INSERT INTO sedes (org_id, nombre)
-VALUES ($1, $2)
-RETURNING id, org_id, nombre, creado_en
-`
-
-type CrearSedeParams struct {
-	OrgID  uuid.UUID
-	Nombre string
-}
-
-func (q *Queries) CrearSede(ctx context.Context, arg CrearSedeParams) (Sede, error) {
-	row := q.db.QueryRow(ctx, crearSede, arg.OrgID, arg.Nombre)
-	var i Sede
-	err := row.Scan(
-		&i.ID,
-		&i.OrgID,
-		&i.Nombre,
-		&i.CreadoEn,
-	)
-	return i, err
-}
-
-const crearSesion = `-- name: CrearSesion :exec
-INSERT INTO sesiones (token_hash, org_id, usuario_id, expira_en)
+const createSession = `-- name: CreateSession :exec
+INSERT INTO sessions (token_hash, org_id, user_id, expires_at)
 VALUES ($1, $2, $3, $4)
 `
 
-type CrearSesionParams struct {
+type CreateSessionParams struct {
 	TokenHash []byte
 	OrgID     uuid.UUID
-	UsuarioID uuid.UUID
-	ExpiraEn  time.Time
+	UserID    uuid.UUID
+	ExpiresAt time.Time
 }
 
-func (q *Queries) CrearSesion(ctx context.Context, arg CrearSesionParams) error {
-	_, err := q.db.Exec(ctx, crearSesion,
+func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
+	_, err := q.db.Exec(ctx, createSession,
 		arg.TokenHash,
 		arg.OrgID,
-		arg.UsuarioID,
-		arg.ExpiraEn,
+		arg.UserID,
+		arg.ExpiresAt,
 	)
 	return err
 }
 
-const crearUsuario = `-- name: CrearUsuario :one
-INSERT INTO usuarios (org_id, sede_id, nombre, carnet, rol, correo, contrasena_hash)
+const createSite = `-- name: CreateSite :one
+INSERT INTO sites (org_id, name)
+VALUES ($1, $2)
+RETURNING id, org_id, name, created_at
+`
+
+type CreateSiteParams struct {
+	OrgID uuid.UUID
+	Name  string
+}
+
+func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, error) {
+	row := q.db.QueryRow(ctx, createSite, arg.OrgID, arg.Name)
+	var i Site
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createUser = `-- name: CreateUser :one
+INSERT INTO users (org_id, site_id, name, badge, role, email, password_hash)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, org_id, sede_id, nombre, carnet, rol, correo, activo, creado_en
+RETURNING id, org_id, site_id, name, badge, role, email, active, created_at
 `
 
-type CrearUsuarioParams struct {
-	OrgID          uuid.UUID
-	SedeID         *uuid.UUID
-	Nombre         string
-	Carnet         *string
-	Rol            string
-	Correo         *string
-	ContrasenaHash *string
+type CreateUserParams struct {
+	OrgID        uuid.UUID
+	SiteID       *uuid.UUID
+	Name         string
+	Badge        *string
+	Role         string
+	Email        *string
+	PasswordHash *string
 }
 
-type CrearUsuarioRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	SedeID   *uuid.UUID
-	Nombre   string
-	Carnet   *string
-	Rol      string
-	Correo   *string
-	Activo   bool
-	CreadoEn time.Time
+type CreateUserRow struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	SiteID    *uuid.UUID
+	Name      string
+	Badge     *string
+	Role      string
+	Email     *string
+	Active    bool
+	CreatedAt time.Time
 }
 
-// La usan el registro (primer admin) y la gestión de usuarios.
-func (q *Queries) CrearUsuario(ctx context.Context, arg CrearUsuarioParams) (CrearUsuarioRow, error) {
-	row := q.db.QueryRow(ctx, crearUsuario,
+// Used by sign-up (first admin) and by user management.
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
+	row := q.db.QueryRow(ctx, createUser,
 		arg.OrgID,
-		arg.SedeID,
-		arg.Nombre,
-		arg.Carnet,
-		arg.Rol,
-		arg.Correo,
-		arg.ContrasenaHash,
+		arg.SiteID,
+		arg.Name,
+		arg.Badge,
+		arg.Role,
+		arg.Email,
+		arg.PasswordHash,
 	)
-	var i CrearUsuarioRow
+	var i CreateUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrgID,
-		&i.SedeID,
-		&i.Nombre,
-		&i.Carnet,
-		&i.Rol,
-		&i.Correo,
-		&i.Activo,
-		&i.CreadoEn,
+		&i.SiteID,
+		&i.Name,
+		&i.Badge,
+		&i.Role,
+		&i.Email,
+		&i.Active,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const obtenerCredenciales = `-- name: ObtenerCredenciales :one
-SELECT id, org_id, contrasena_hash, activo
-FROM usuarios
-WHERE correo = $1
+const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
+DELETE FROM sessions
+WHERE expires_at <= now()
 `
 
-type ObtenerCredencialesRow struct {
-	ID             uuid.UUID
-	OrgID          uuid.UUID
-	ContrasenaHash *string
-	Activo         bool
+func (q *Queries) DeleteExpiredSessions(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredSessions)
+	return err
 }
 
-// Login: busca por correo en todas las organizaciones (el correo es único en
-// todo Trazo).
-func (q *Queries) ObtenerCredenciales(ctx context.Context, correo *string) (ObtenerCredencialesRow, error) {
-	row := q.db.QueryRow(ctx, obtenerCredenciales, correo)
-	var i ObtenerCredencialesRow
+const deleteSession = `-- name: DeleteSession :exec
+DELETE FROM sessions
+WHERE token_hash = $1
+`
+
+func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteSession, tokenHash)
+	return err
+}
+
+const deleteUserSessions = `-- name: DeleteUserSessions :exec
+DELETE FROM sessions
+WHERE org_id = $1 AND user_id = $2
+`
+
+type DeleteUserSessionsParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteUserSessions(ctx context.Context, arg DeleteUserSessionsParams) error {
+	_, err := q.db.Exec(ctx, deleteUserSessions, arg.OrgID, arg.UserID)
+	return err
+}
+
+const getCredentials = `-- name: GetCredentials :one
+SELECT id, org_id, password_hash, active
+FROM users
+WHERE email = $1
+`
+
+type GetCredentialsRow struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	PasswordHash *string
+	Active       bool
+}
+
+// Login: looks up the email across all organizations (the email is unique in
+// all of Trazo).
+func (q *Queries) GetCredentials(ctx context.Context, email *string) (GetCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, getCredentials, email)
+	var i GetCredentialsRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrgID,
-		&i.ContrasenaHash,
-		&i.Activo,
+		&i.PasswordHash,
+		&i.Active,
 	)
 	return i, err
 }
 
-const obtenerPerfil = `-- name: ObtenerPerfil :one
-SELECT u.id, u.nombre, u.correo, u.rol, u.sede_id,
-       o.id AS org_id, o.nombre AS org_nombre,
-       s.nombre AS sede_nombre
-FROM usuarios u
-JOIN organizaciones o ON o.id = u.org_id
-LEFT JOIN sedes s ON s.org_id = u.org_id AND s.id = u.sede_id
+const getProfile = `-- name: GetProfile :one
+SELECT u.id, u.name, u.email, u.role, u.site_id,
+       o.id AS org_id, o.name AS org_name,
+       s.name AS site_name
+FROM users u
+JOIN organizations o ON o.id = u.org_id
+LEFT JOIN sites s ON s.org_id = u.org_id AND s.id = u.site_id
 WHERE u.org_id = $1 AND u.id = $2
 `
 
-type ObtenerPerfilParams struct {
-	OrgID     uuid.UUID
-	UsuarioID uuid.UUID
+type GetProfileParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
 }
 
-type ObtenerPerfilRow struct {
-	ID         uuid.UUID
-	Nombre     string
-	Correo     *string
-	Rol        string
-	SedeID     *uuid.UUID
-	OrgID      uuid.UUID
-	OrgNombre  string
-	SedeNombre *string
+type GetProfileRow struct {
+	ID       uuid.UUID
+	Name     string
+	Email    *string
+	Role     string
+	SiteID   *uuid.UUID
+	OrgID    uuid.UUID
+	OrgName  string
+	SiteName *string
 }
 
-// GET /me: el usuario con el nombre de su organización y de su sede.
-func (q *Queries) ObtenerPerfil(ctx context.Context, arg ObtenerPerfilParams) (ObtenerPerfilRow, error) {
-	row := q.db.QueryRow(ctx, obtenerPerfil, arg.OrgID, arg.UsuarioID)
-	var i ObtenerPerfilRow
+// GET /me: the user with the name of their organization and site.
+func (q *Queries) GetProfile(ctx context.Context, arg GetProfileParams) (GetProfileRow, error) {
+	row := q.db.QueryRow(ctx, getProfile, arg.OrgID, arg.UserID)
+	var i GetProfileRow
 	err := row.Scan(
 		&i.ID,
-		&i.Nombre,
-		&i.Correo,
-		&i.Rol,
-		&i.SedeID,
+		&i.Name,
+		&i.Email,
+		&i.Role,
+		&i.SiteID,
 		&i.OrgID,
-		&i.OrgNombre,
-		&i.SedeNombre,
+		&i.OrgName,
+		&i.SiteName,
 	)
 	return i, err
 }
 
-const obtenerSesion = `-- name: ObtenerSesion :one
-SELECT s.usuario_id, s.org_id, u.rol, u.sede_id
-FROM sesiones s
-JOIN usuarios u ON u.org_id = s.org_id AND u.id = s.usuario_id
+const getSession = `-- name: GetSession :one
+SELECT s.user_id, s.org_id, u.role, u.site_id
+FROM sessions s
+JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
 WHERE s.token_hash = $1
-  AND s.expira_en > now()
-  AND u.activo
+  AND s.expires_at > now()
+  AND u.active
 `
 
-type ObtenerSesionRow struct {
-	UsuarioID uuid.UUID
-	OrgID     uuid.UUID
-	Rol       string
-	SedeID    *uuid.UUID
+type GetSessionRow struct {
+	UserID uuid.UUID
+	OrgID  uuid.UUID
+	Role   string
+	SiteID *uuid.UUID
 }
 
-// La usa el middleware en cada petición. Una sesión vencida o de un usuario
-// desactivado no devuelve nada, así que cuenta como "no hay sesión".
-func (q *Queries) ObtenerSesion(ctx context.Context, tokenHash []byte) (ObtenerSesionRow, error) {
-	row := q.db.QueryRow(ctx, obtenerSesion, tokenHash)
-	var i ObtenerSesionRow
+// Used by the middleware on every request. An expired session, or one of a
+// deactivated user, returns nothing, so it counts as "no session".
+func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
+	row := q.db.QueryRow(ctx, getSession, tokenHash)
+	var i GetSessionRow
 	err := row.Scan(
-		&i.UsuarioID,
+		&i.UserID,
 		&i.OrgID,
-		&i.Rol,
-		&i.SedeID,
+		&i.Role,
+		&i.SiteID,
 	)
 	return i, err
 }

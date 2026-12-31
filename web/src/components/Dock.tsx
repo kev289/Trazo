@@ -1,109 +1,113 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, NavLink } from 'react-router'
 import { Logo } from './Logo'
-import { IconoAjustes, IconoAlertas, IconoEscanear, IconoInicio, IconoMovimientos, IconoProductos } from './Iconos'
+import { AlertsIcon, HomeIcon, MovementsIcon, ProductsIcon, ScanIcon, SettingsIcon } from './Icons'
 
-// Dock de navegación, como el Dock de macOS pero arriba y flotando.
+// Navigation dock, like the macOS Dock but on top and floating.
 //
-// El efecto de crecer: cuando el mouse se mueve sobre el dock, cada ícono mide
-// qué tan lejos está del mouse y crece de 42 a 68 px según una curva coseno
-// (más cerca = más grande). Como cambia su ancho de verdad, los vecinos se
-// apartan solos. Solo pasa con mouse; en pantallas táctiles no hay efecto.
+// The magnify effect: when the mouse moves over the dock, each icon measures
+// how far it is from the mouse and grows from 42 to 68 px along a cosine curve
+// (closer = bigger). Since its real width changes, its neighbors move aside on
+// their own. It only happens with a mouse; touch screens get no effect.
 
 const BASE = 42
-const MAXIMO = 68
-const RADIO = 120 // a esta distancia (px) del mouse el ícono ya no crece
+const MAX = 68
+const RADIUS = 120 // at this distance (px) from the mouse the icon stops growing
 
-type Item = { ruta: string; nombre: string; icono: ReactNode }
+type Item = { path: string; label: string; icon: ReactNode }
 
-const PRINCIPALES: Item[] = [
-  { ruta: '/inicio', nombre: 'Inicio', icono: <IconoInicio /> },
-  { ruta: '/productos', nombre: 'Productos', icono: <IconoProductos /> },
-  { ruta: '/movimientos', nombre: 'Movimientos', icono: <IconoMovimientos /> },
-  { ruta: '/escanear', nombre: 'Escanear', icono: <IconoEscanear /> },
-  { ruta: '/alertas', nombre: 'Alertas', icono: <IconoAlertas /> },
-]
-const AJUSTES: Item = { ruta: '/ajustes', nombre: 'Ajustes', icono: <IconoAjustes /> }
-
-// tamanoSegun da el tamaño de un ícono según su distancia al mouse.
-//   distancia 0      -> 68 px
-//   distancia 120+   -> 42 px
-//   en medio         -> curva coseno, que arranca y termina suave
-function tamanoSegun(distancia: number) {
-  if (distancia >= RADIO) return BASE
-  const factor = (1 + Math.cos((Math.PI * distancia) / RADIO)) / 2
-  return BASE + (MAXIMO - BASE) * factor
+// sizeFor gives an icon's size according to its distance from the mouse.
+//   distance 0      -> 68 px
+//   distance 120+   -> 42 px
+//   in between      -> cosine curve, which starts and ends smoothly
+function sizeFor(distance: number) {
+  if (distance >= RADIUS) return BASE
+  const factor = (1 + Math.cos((Math.PI * distance) / RADIUS)) / 2
+  return BASE + (MAX - BASE) * factor
 }
 
 export function Dock() {
+  const { t } = useTranslation()
   const dock = useRef<HTMLElement>(null)
-  const cuadro = useRef(0)
+  const frame = useRef(0)
+
+  // The labels come from i18n, so the list is built on each render: when the
+  // language changes, the dock shows the new names.
+  const main: Item[] = [
+    { path: '/home', label: t('nav.home'), icon: <HomeIcon /> },
+    { path: '/products', label: t('nav.products'), icon: <ProductsIcon /> },
+    { path: '/movements', label: t('nav.movements'), icon: <MovementsIcon /> },
+    { path: '/scan', label: t('nav.scan'), icon: <ScanIcon /> },
+    { path: '/alerts', label: t('nav.alerts'), icon: <AlertsIcon /> },
+  ]
+  const settings: Item = { path: '/settings', label: t('nav.settings'), icon: <SettingsIcon /> }
 
   useEffect(() => {
     const el = dock.current
     if (!el) return
-    // Solo con un mouse de verdad (no en celular ni tablet táctil).
-    const conMouse = window.matchMedia('(hover: hover) and (pointer: fine)')
-    const reducir = window.matchMedia('(prefers-reduced-motion: reduce)')
+    // Only with a real mouse (not on a phone or touch tablet).
+    const hasMouse = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-    function actualizar(x: number | null) {
-      // Cambiamos el tamaño directo en el DOM (variable CSS --tam) en vez de
-      // guardar estado de React: así no se vuelve a pintar el componente en
-      // cada movimiento del mouse.
-      for (const item of el!.querySelectorAll<HTMLElement>('[data-crece]')) {
+    function update(x: number | null) {
+      // The size is changed straight in the DOM (CSS variable --size) instead
+      // of keeping React state: that way the component is not re-rendered on
+      // every mouse move.
+      for (const item of el!.querySelectorAll<HTMLElement>('[data-magnify]')) {
         if (x === null) {
-          item.style.removeProperty('--tam')
+          item.style.removeProperty('--size')
           continue
         }
-        const caja = item.getBoundingClientRect()
-        const centro = caja.left + caja.width / 2
-        item.style.setProperty('--tam', `${tamanoSegun(Math.abs(x - centro))}px`)
+        const box = item.getBoundingClientRect()
+        const center = box.left + box.width / 2
+        item.style.setProperty('--size', `${sizeFor(Math.abs(x - center))}px`)
       }
     }
 
-    function alMover(e: MouseEvent) {
-      if (!conMouse.matches || reducir.matches) return
-      cancelAnimationFrame(cuadro.current)
-      // requestAnimationFrame: como mucho un cálculo por cuadro de pantalla.
-      cuadro.current = requestAnimationFrame(() => actualizar(e.clientX))
+    function onMove(e: MouseEvent) {
+      if (!hasMouse.matches || reduceMotion.matches) return
+      cancelAnimationFrame(frame.current)
+      // requestAnimationFrame: at most one calculation per screen frame.
+      frame.current = requestAnimationFrame(() => update(e.clientX))
     }
-    function alSalir() {
-      cancelAnimationFrame(cuadro.current)
-      actualizar(null)
+    function onLeave() {
+      cancelAnimationFrame(frame.current)
+      update(null)
     }
 
-    el.addEventListener('mousemove', alMover)
-    el.addEventListener('mouseleave', alSalir)
+    el.addEventListener('mousemove', onMove)
+    el.addEventListener('mouseleave', onLeave)
     return () => {
-      el.removeEventListener('mousemove', alMover)
-      el.removeEventListener('mouseleave', alSalir)
-      cancelAnimationFrame(cuadro.current)
+      el.removeEventListener('mousemove', onMove)
+      el.removeEventListener('mouseleave', onLeave)
+      cancelAnimationFrame(frame.current)
     }
   }, [])
 
   return (
-    <nav ref={dock} className="dock" aria-label="Principal">
-      {/* El logo no crece: es la marca, no un botón más. */}
-      <Link to="/inicio" className="dock__logo" aria-label="Trazo, ir a inicio">
-        <Logo variante="icono" />
+    <nav ref={dock} className="dock" aria-label={t('nav.label')}>
+      {/* The logo does not grow: it is the brand, not one more button. */}
+      <Link to="/home" className="dock__logo" aria-label={t('nav.logoHome')}>
+        <Logo variant="icon" />
       </Link>
-      <span className="dock__separador dock__separador--logo" aria-hidden="true" />
-      {PRINCIPALES.map((item) => (
-        <ItemDock key={item.ruta} item={item} />
+      <span className="dock__divider dock__divider--logo" aria-hidden="true" />
+      {main.map((item) => (
+        <DockItem key={item.path} item={item} />
       ))}
-      <span className="dock__separador" aria-hidden="true" />
-      <ItemDock item={AJUSTES} />
+      <span className="dock__divider" aria-hidden="true" />
+      <DockItem item={settings} />
     </nav>
   )
 }
 
-function ItemDock({ item }: { item: Item }) {
+function DockItem({ item }: { item: Item }) {
   return (
-    // NavLink pone la clase "active" en la sección actual (punto turquesa).
-    <NavLink to={item.ruta} className="dock__item" data-crece aria-label={item.nombre}>
-      <span className="dock__icono">{item.icono}</span>
-      <span className="dock__nombre" aria-hidden="true">
-        {item.nombre}
+    // NavLink puts the "active" class on the current section (teal dot).
+    <NavLink to={item.path} className="dock__item" data-magnify aria-label={item.label}>
+      <span className="dock__icon">{item.icon}</span>
+      <span className="dock__label" aria-hidden="true">
+        {item.label}
       </span>
     </NavLink>
   )

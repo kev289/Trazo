@@ -1,14 +1,14 @@
-// Package auth tiene el registro de empresas, el login con sesiones y las
-// funciones para saber quién hace cada petición.
+// Package auth has company sign-up, login with sessions and the functions that
+// tell who makes each request.
 //
-// Cómo encaja todo:
+// How it all fits together:
 //
-//	navegador --cookie--> Middleware.Requerir --context--> handler de cualquier módulo
-//	                      (valida la sesión)               (auth.OrgID, auth.UsuarioID...)
+//	browser --cookie--> Middleware.Require --context--> handler of any module
+//	                    (validates the session)          (auth.OrgID, auth.UserID...)
 //
-// El middleware es el único que lee la cookie. Los handlers de los demás
-// módulos nunca tocan cookies ni tokens: le preguntan a este paquete quién es
-// el usuario, y este paquete lo saca del context de la petición.
+// The middleware is the only one that reads the cookie. The handlers of the
+// other modules never touch cookies or tokens: they ask this package who the
+// user is, and this package takes it out of the request's context.
 package auth
 
 import (
@@ -19,87 +19,87 @@ import (
 	"github.com/google/uuid"
 )
 
-// Roles que existen (los mismos del CHECK de la tabla usuarios).
+// Roles that exist (the same as the CHECK on the users table).
 const (
-	RolAdmin    = "admin"
-	RolOperario = "operario"
+	RoleAdmin    = "admin"
+	RoleOperator = "operator"
 )
 
-// ErrSinOrganizacion se devuelve cuando no se sabe a qué organización
-// pertenece la petición.
-var ErrSinOrganizacion = errors.New("no se sabe a qué organización pertenece la petición")
+// ErrNoOrganization is returned when it is unknown which organization the
+// request belongs to.
+var ErrNoOrganization = errors.New("it is unknown which organization the request belongs to")
 
-// ErrSinSesion se devuelve cuando la petición no trae un usuario con sesión
-// (por ejemplo, llegó solo con el header X-Org-ID en modo desarrollo).
-var ErrSinSesion = errors.New("no hay un usuario con sesión iniciada")
+// ErrNoSession is returned when the request does not carry a signed-in user
+// (for example, it came only with the X-Org-ID header in dev mode).
+var ErrNoSession = errors.New("there is no signed-in user")
 
-// Sesion es lo que el middleware deja en el context de cada petición.
-type Sesion struct {
-	UsuarioID uuid.UUID // uuid.Nil si la petición llegó solo con X-Org-ID (modo dev)
-	OrgID     uuid.UUID
-	Rol       string     // "admin" u "operario"
-	SedeID    *uuid.UUID // nil para un admin de todas las sedes
+// Session is what the middleware leaves in the context of each request.
+type Session struct {
+	UserID uuid.UUID // uuid.Nil if the request came only with X-Org-ID (dev mode)
+	OrgID  uuid.UUID
+	Role   string     // "admin" or "operator"
+	SiteID *uuid.UUID // nil for an admin of every site
 }
 
-// claveSesion es la llave con la que guardamos la Sesion en el context.
-// Es un tipo propio y sin exportar: así ningún otro paquete puede pisar ni
-// leer ese valor por accidente usando la misma llave.
-type claveSesion struct{}
+// sessionKey is the key we store the Session under in the context.
+// It is a private, unexported type: that way no other package can overwrite or
+// read that value by accident using the same key.
+type sessionKey struct{}
 
-// ConSesion devuelve un context que lleva la sesión adentro.
+// WithSession returns a context that carries the session.
 //
-// En producción solo lo llama el middleware. También sirve en los tests de
-// otros módulos para simular un usuario sin hacer login:
+// In production only the middleware calls it. It also helps in other modules'
+// tests to simulate a user without logging in:
 //
-//	r = r.WithContext(auth.ConSesion(r.Context(), auth.Sesion{...}))
-func ConSesion(ctx context.Context, s Sesion) context.Context {
-	return context.WithValue(ctx, claveSesion{}, s)
+//	r = r.WithContext(auth.WithSession(r.Context(), auth.Session{...}))
+func WithSession(ctx context.Context, s Session) context.Context {
+	return context.WithValue(ctx, sessionKey{}, s)
 }
 
-// SesionDe saca la sesión del context. ok es false si no hay.
-func SesionDe(ctx context.Context) (Sesion, bool) {
-	s, ok := ctx.Value(claveSesion{}).(Sesion)
+// SessionFrom takes the session out of the context. ok is false if there is none.
+func SessionFrom(ctx context.Context) (Session, bool) {
+	s, ok := ctx.Value(sessionKey{}).(Session)
 	return s, ok
 }
 
-// OrgID dice a qué organización pertenece la petición.
+// OrgID says which organization the request belongs to.
 //
-// La firma es la misma de antes del login, así que los handlers no cambian.
-// Lo que cambió es de dónde sale el dato: ahora del context que llena el
-// middleware (con la sesión, o con el header X-Org-ID solo en modo desarrollo).
+// The signature is the same as before login existed, so handlers did not
+// change. What changed is where the value comes from: now from the context the
+// middleware fills (with the session, or with the X-Org-ID header in dev mode only).
 func OrgID(r *http.Request) (uuid.UUID, error) {
-	s, ok := SesionDe(r.Context())
+	s, ok := SessionFrom(r.Context())
 	if !ok || s.OrgID == uuid.Nil {
-		return uuid.Nil, ErrSinOrganizacion
+		return uuid.Nil, ErrNoOrganization
 	}
 	return s.OrgID, nil
 }
 
-// UsuarioID dice qué usuario hace la petición. Lo necesita, por ejemplo,
-// movimientos para llenar usuario_id.
-func UsuarioID(r *http.Request) (uuid.UUID, error) {
-	s, ok := SesionDe(r.Context())
-	if !ok || s.UsuarioID == uuid.Nil {
-		return uuid.Nil, ErrSinSesion
+// UserID says which user makes the request. The movements module, for
+// example, needs it to fill user_id.
+func UserID(r *http.Request) (uuid.UUID, error) {
+	s, ok := SessionFrom(r.Context())
+	if !ok || s.UserID == uuid.Nil {
+		return uuid.Nil, ErrNoSession
 	}
-	return s.UsuarioID, nil
+	return s.UserID, nil
 }
 
-// Rol devuelve el rol del usuario ("admin" u "operario").
-func Rol(r *http.Request) (string, error) {
-	s, ok := SesionDe(r.Context())
-	if !ok || s.UsuarioID == uuid.Nil {
-		return "", ErrSinSesion
+// Role returns the user's role ("admin" or "operator").
+func Role(r *http.Request) (string, error) {
+	s, ok := SessionFrom(r.Context())
+	if !ok || s.UserID == uuid.Nil {
+		return "", ErrNoSession
 	}
-	return s.Rol, nil
+	return s.Role, nil
 }
 
-// SedeID devuelve la sede del usuario. nil significa "todas las sedes" (admin
-// sin sede fija). Un operario siempre tiene sede: la base lo exige.
-func SedeID(r *http.Request) (*uuid.UUID, error) {
-	s, ok := SesionDe(r.Context())
-	if !ok || s.UsuarioID == uuid.Nil {
-		return nil, ErrSinSesion
+// SiteID returns the user's site. nil means "every site" (an admin without a
+// fixed site). An operator always has a site: the database requires it.
+func SiteID(r *http.Request) (*uuid.UUID, error) {
+	s, ok := SessionFrom(r.Context())
+	if !ok || s.UserID == uuid.Nil {
+		return nil, ErrNoSession
 	}
-	return s.SedeID, nil
+	return s.SiteID, nil
 }

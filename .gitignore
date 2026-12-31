@@ -8,11 +8,11 @@ api/bin/
 node_modules/
 web/dist/
 
-# Entorno
+# Environment
 .env
 *.local
 
-# Editor / SO
+# Editor / OS
 .vscode/
 .idea/
 .DS_Store

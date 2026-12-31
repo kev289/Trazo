@@ -1,4 +1,4 @@
-// Reglas de negocio del módulo auth: registro, login, logout y sesiones.
+// Business rules of the auth module: sign-up, login, logout and sessions.
 package auth
 
 import (
@@ -14,236 +14,240 @@ import (
 	"github.com/google/uuid"
 )
 
-// duracionSesion es cuánto dura una sesión desde el login. Pasado ese tiempo
-// hay que volver a entrar.
-const duracionSesion = 7 * 24 * time.Hour
+// sessionDuration is how long a session lasts from login. After that the user
+// has to sign in again.
+const sessionDuration = 7 * 24 * time.Hour
 
-// Límite de logins fallidos: 5 por correo cada 15 minutos.
+// Failed login limit: 5 per email every 15 minutes.
 const (
-	maximoFallosLogin  = 5
-	ventanaFallosLogin = 15 * time.Minute
+	maxLoginFailures   = 5
+	loginFailureWindow = 15 * time.Minute
 )
+
+// DefaultSiteName is the name of the first site when sign-up does not send one.
+const DefaultSiteName = "Main site"
 
 var (
-	// ErrCredenciales es el mismo error para "el correo no existe", "la
-	// contraseña está mal" y "el usuario está desactivado". Si fueran mensajes
-	// distintos, cualquiera podría averiguar qué correos tienen cuenta.
-	ErrCredenciales = errors.New("correo o contraseña incorrectos")
+	// ErrInvalidCredentials is the same error for "the email does not exist",
+	// "the password is wrong" and "the user is deactivated". If they were
+	// different messages, anyone could find out which emails have an account.
+	ErrInvalidCredentials = errors.New("wrong email or password")
 )
 
-// ErrDemasiadosIntentos dice cuánto hay que esperar para volver a intentar.
-type ErrDemasiadosIntentos struct {
-	Espera time.Duration
+// TooManyAttemptsError says how long to wait before trying again.
+type TooManyAttemptsError struct {
+	Wait time.Duration
 }
 
-func (e *ErrDemasiadosIntentos) Error() string {
-	return "demasiados intentos fallidos, espera unos minutos"
+func (e *TooManyAttemptsError) Error() string {
+	return "too many failed attempts, wait a few minutes"
 }
 
-// ErrValidacion junta todos los campos inválidos (igual que en productos).
-type ErrValidacion struct {
-	Campos map[string]string
+// ValidationError gathers every invalid field, as problem codes (same as in
+// products) that the frontend translates.
+type ValidationError struct {
+	Fields map[string]string
 }
 
-func (e *ErrValidacion) Error() string {
-	return fmt.Sprintf("datos inválidos: %v", e.Campos)
+func (e *ValidationError) Error() string {
+	return fmt.Sprintf("invalid input: %v", e.Fields)
 }
 
-// DatosRegistro es el cuerpo de POST /auth/registro.
-type DatosRegistro struct {
-	Empresa    string `json:"empresa"`
-	Sede       string `json:"sede"` // opcional, por defecto "Sede principal"
-	Nombre     string `json:"nombre"`
-	Correo     string `json:"correo"`
-	Contrasena string `json:"contrasena"`
+// SignupInput is the body of POST /auth/signup.
+type SignupInput struct {
+	Company  string `json:"company"`
+	Site     string `json:"site"` // optional, DefaultSiteName by default
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
-// DatosLogin es el cuerpo de POST /auth/login.
-type DatosLogin struct {
-	Correo     string `json:"correo"`
-	Contrasena string `json:"contrasena"`
+// LoginInput is the body of POST /auth/login.
+type LoginInput struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
-// Referencia es un id con su nombre (organización o sede).
-type Referencia struct {
-	ID     uuid.UUID `json:"id"`
-	Nombre string    `json:"nombre"`
+// Ref is an id with its name (organization or site).
+type Ref struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
-// UsuarioPerfil es el usuario que se muestra en GET /me.
-type UsuarioPerfil struct {
+// ProfileUser is the user shown in GET /me.
+type ProfileUser struct {
 	ID     uuid.UUID  `json:"id"`
-	Nombre string     `json:"nombre"`
-	Correo *string    `json:"correo"`
-	Rol    string     `json:"rol"`
-	SedeID *uuid.UUID `json:"sede_id"`
+	Name   string     `json:"name"`
+	Email  *string    `json:"email"`
+	Role   string     `json:"role"`
+	SiteID *uuid.UUID `json:"site_id"`
 }
 
-// Perfil es la respuesta de GET /me, del login y del registro.
-type Perfil struct {
-	Usuario      UsuarioPerfil `json:"usuario"`
-	Organizacion Referencia    `json:"organizacion"`
-	Sede         *Referencia   `json:"sede"` // null si es admin de todas las sedes
+// Profile is the response of GET /me, of login and of sign-up.
+type Profile struct {
+	User         ProfileUser `json:"user"`
+	Organization Ref         `json:"organization"`
+	Site         *Ref        `json:"site"` // null for an admin of every site
 }
 
-// Service tiene las reglas de auth.
+// Service holds the auth rules.
 type Service struct {
 	repo     *Repo
-	intentos *limitador
-	ahora    func() time.Time
+	attempts *limiter
+	now      func() time.Time
 }
 
 func NewService(repo *Repo) *Service {
 	return &Service{
 		repo:     repo,
-		intentos: nuevoLimitador(maximoFallosLogin, ventanaFallosLogin),
-		ahora:    time.Now,
+		attempts: newLimiter(maxLoginFailures, loginFailureWindow),
+		now:      time.Now,
 	}
 }
 
-// Registrar crea una empresa nueva con su admin y deja la sesión iniciada.
-// Devuelve el token que va en la cookie.
+// Signup creates a new company with its admin and leaves the session started.
+// It returns the token that goes in the cookie.
 //
-// TODO(auth): el registro responde "correo_en_uso" si el correo ya existe, así
-// que sí deja saber qué correos tienen cuenta. Para cerrarlo hace falta
-// verificar el correo (mandar un enlace) antes de crear la empresa, y ponerle
-// también un límite de intentos.
-func (s *Service) Registrar(ctx context.Context, d DatosRegistro) (string, Perfil, error) {
-	limpio, err := validarRegistro(d)
+// TODO(auth): sign-up answers "email_in_use" if the email already exists, so
+// it does reveal which emails have an account. Closing that needs email
+// verification (sending a link) before creating the company, plus an attempt
+// limit.
+func (s *Service) Signup(ctx context.Context, in SignupInput) (string, Profile, error) {
+	clean, err := validateSignup(in)
 	if err != nil {
-		return "", Perfil{}, err
+		return "", Profile{}, err
 	}
 
-	orgID, usuarioID, err := s.repo.RegistrarEmpresa(ctx, limpio)
+	orgID, userID, err := s.repo.SignupCompany(ctx, clean)
 	if err != nil {
-		return "", Perfil{}, err
+		return "", Profile{}, err
 	}
 
-	token, err := s.nuevaSesion(ctx, orgID, usuarioID)
+	token, err := s.newSession(ctx, orgID, userID)
 	if err != nil {
-		return "", Perfil{}, err
+		return "", Profile{}, err
 	}
-	perfil, err := s.repo.Perfil(ctx, orgID, usuarioID)
-	return token, perfil, err
+	profile, err := s.repo.Profile(ctx, orgID, userID)
+	return token, profile, err
 }
 
-// Login revisa correo y contraseña y crea una sesión.
-func (s *Service) Login(ctx context.Context, d DatosLogin) (string, Perfil, error) {
-	correo, err := NormalizarCorreo(d.Correo)
+// Login checks email and password and creates a session.
+func (s *Service) Login(ctx context.Context, in LoginInput) (string, Profile, error) {
+	email, err := NormalizeEmail(in.Email)
 	if err != nil {
-		// Un correo mal escrito no puede tener cuenta: mismo error de siempre.
-		return "", Perfil{}, ErrCredenciales
+		// A malformed email cannot have an account: the usual error.
+		return "", Profile{}, ErrInvalidCredentials
 	}
 
-	if bloqueado, espera := s.intentos.bloqueado(correo); bloqueado {
-		return "", Perfil{}, &ErrDemasiadosIntentos{Espera: espera}
+	if blocked, wait := s.attempts.blocked(email); blocked {
+		return "", Profile{}, &TooManyAttemptsError{Wait: wait}
 	}
 
-	c, err := s.repo.Credenciales(ctx, correo)
+	c, err := s.repo.Credentials(ctx, email)
 	switch {
-	case errors.Is(err, errCorreoNoExiste):
-		contrasenaCorrecta(hashFalso(), d.Contrasena) // gastar el mismo tiempo (ver hashFalso)
-		s.intentos.fallo(correo)
-		return "", Perfil{}, ErrCredenciales
+	case errors.Is(err, errEmailNotFound):
+		passwordMatches(dummyHash(), in.Password) // spend the same time (see dummyHash)
+		s.attempts.fail(email)
+		return "", Profile{}, ErrInvalidCredentials
 	case err != nil:
-		return "", Perfil{}, err
+		return "", Profile{}, err
 	}
 
-	// Se compara la contraseña aunque el usuario esté desactivado, para que
-	// tarde lo mismo en todos los casos.
-	ok := contrasenaCorrecta(c.ContrasenaHash, d.Contrasena)
-	if !ok || !c.Activo {
-		s.intentos.fallo(correo)
-		return "", Perfil{}, ErrCredenciales
+	// The password is compared even if the user is deactivated, so that it
+	// takes the same time in every case.
+	ok := passwordMatches(c.PasswordHash, in.Password)
+	if !ok || !c.Active {
+		s.attempts.fail(email)
+		return "", Profile{}, ErrInvalidCredentials
 	}
-	s.intentos.exito(correo)
+	s.attempts.succeed(email)
 
-	// Aprovechamos cada login para barrer las sesiones vencidas. Si falla no
-	// es grave: solo queda basura en la tabla.
-	if err := s.repo.BorrarSesionesVencidas(ctx); err != nil {
-		log.Printf("auth: borrando sesiones vencidas: %v", err)
+	// We use each login to sweep expired sessions. If it fails it is not a big
+	// deal: only some garbage stays in the table.
+	if err := s.repo.DeleteExpiredSessions(ctx); err != nil {
+		log.Printf("auth: deleting expired sessions: %v", err)
 	}
 
-	token, err := s.nuevaSesion(ctx, c.OrgID, c.UsuarioID)
+	token, err := s.newSession(ctx, c.OrgID, c.UserID)
 	if err != nil {
-		return "", Perfil{}, err
+		return "", Profile{}, err
 	}
-	perfil, err := s.repo.Perfil(ctx, c.OrgID, c.UsuarioID)
-	return token, perfil, err
+	profile, err := s.repo.Profile(ctx, c.OrgID, c.UserID)
+	return token, profile, err
 }
 
-// Logout borra la sesión del token. Si el token no existe no pasa nada.
+// Logout deletes the token's session. If the token does not exist, nothing happens.
 func (s *Service) Logout(ctx context.Context, token string) error {
-	return s.repo.BorrarSesion(ctx, hashToken(token))
+	return s.repo.DeleteSession(ctx, hashToken(token))
 }
 
-// SesionDeToken la usa el middleware: dice de quién es el token, o
-// errSesionInvalida si no sirve.
-func (s *Service) SesionDeToken(ctx context.Context, token string) (Sesion, error) {
-	return s.repo.Sesion(ctx, hashToken(token))
+// SessionFromToken is used by the middleware: it says whose token it is, or
+// errInvalidSession if it is no good.
+func (s *Service) SessionFromToken(ctx context.Context, token string) (Session, error) {
+	return s.repo.Session(ctx, hashToken(token))
 }
 
-// Perfil arma la respuesta de GET /me.
-func (s *Service) Perfil(ctx context.Context, sesion Sesion) (Perfil, error) {
-	return s.repo.Perfil(ctx, sesion.OrgID, sesion.UsuarioID)
+// Profile builds the response of GET /me.
+func (s *Service) Profile(ctx context.Context, session Session) (Profile, error) {
+	return s.repo.Profile(ctx, session.OrgID, session.UserID)
 }
 
-// nuevaSesion genera un token al azar, guarda su hash y devuelve el token.
+// newSession generates a random token, stores its hash and returns the token.
 //
-// rand.Text (Go 1.24+) da 26 caracteres con 128 bits de azar del sistema
-// operativo: imposible de adivinar. El token original solo viaja en la cookie;
-// en la base queda el hash.
-func (s *Service) nuevaSesion(ctx context.Context, orgID, usuarioID uuid.UUID) (string, error) {
+// rand.Text (Go 1.24+) gives 26 characters with 128 bits of randomness from
+// the operating system: impossible to guess. The original token only travels
+// in the cookie; the database keeps the hash.
+func (s *Service) newSession(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
 	token := rand.Text()
-	expira := s.ahora().Add(duracionSesion)
-	if err := s.repo.CrearSesion(ctx, hashToken(token), orgID, usuarioID, expira); err != nil {
+	expires := s.now().Add(sessionDuration)
+	if err := s.repo.CreateSession(ctx, hashToken(token), orgID, userID, expires); err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
-// hashToken calcula el SHA-256 del token. Aquí basta SHA-256 (rápido) y no hace
-// falta bcrypt (lento): el token ya tiene 128 bits de azar, así que no hay
-// diccionario con el cual adivinarlo, como sí pasa con las contraseñas.
+// hashToken computes the token's SHA-256. SHA-256 (fast) is enough here and
+// bcrypt (slow) is not needed: the token already has 128 bits of randomness, so
+// there is no dictionary to guess it with, as there is with passwords.
 func hashToken(token string) []byte {
 	h := sha256.Sum256([]byte(token))
 	return h[:]
 }
 
-// validarRegistro limpia los datos, revisa todo y calcula el hash.
-func validarRegistro(d DatosRegistro) (registroLimpio, error) {
-	campos := map[string]string{}
+// validateSignup cleans the input, checks everything and computes the hash.
+func validateSignup(in SignupInput) (cleanSignup, error) {
+	fields := map[string]string{}
 
-	limpio := registroLimpio{
-		Empresa: strings.TrimSpace(d.Empresa),
-		Sede:    strings.TrimSpace(d.Sede),
-		Nombre:  strings.TrimSpace(d.Nombre),
+	clean := cleanSignup{
+		Company: strings.TrimSpace(in.Company),
+		Site:    strings.TrimSpace(in.Site),
+		Name:    strings.TrimSpace(in.Name),
 	}
-	if limpio.Empresa == "" {
-		campos["empresa"] = "es obligatorio"
+	if clean.Company == "" {
+		fields["company"] = "required"
 	}
-	if limpio.Sede == "" {
-		limpio.Sede = "Sede principal"
+	if clean.Site == "" {
+		clean.Site = DefaultSiteName
 	}
-	if limpio.Nombre == "" {
-		campos["nombre"] = "es obligatorio"
+	if clean.Name == "" {
+		fields["name"] = "required"
 	}
-	correo, err := NormalizarCorreo(d.Correo)
+	email, err := NormalizeEmail(in.Email)
 	if err != nil {
-		campos["correo"] = err.Error()
+		fields["email"] = "invalid_email"
 	}
-	limpio.Correo = correo
-	if problema := ValidarContrasena(d.Contrasena); problema != "" {
-		campos["contrasena"] = problema
+	clean.Email = email
+	if problem := ValidatePassword(in.Password); problem != "" {
+		fields["password"] = problem
 	}
-	if len(campos) > 0 {
-		return registroLimpio{}, &ErrValidacion{Campos: campos}
+	if len(fields) > 0 {
+		return cleanSignup{}, &ValidationError{Fields: fields}
 	}
 
-	hash, err := HashContrasena(d.Contrasena)
+	hash, err := HashPassword(in.Password)
 	if err != nil {
-		return registroLimpio{}, err
+		return cleanSignup{}, err
 	}
-	limpio.ContrasenaHash = hash
-	return limpio, nil
+	clean.PasswordHash = hash
+	return clean, nil
 }

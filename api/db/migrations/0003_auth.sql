@@ -1,59 +1,60 @@
--- Autenticación: credenciales de los usuarios y sesiones.
+-- Authentication: user credentials and sessions.
 --
--- Decisiones (más detalle en docs/especificacion.md, sección de decisiones):
+-- Decisions (more detail in docs/specification.md, decisions section):
 --
--- 1. El correo es único en TODO Trazo, no por organización. Así el login es
---    solo correo + contraseña, sin pedir "código de empresa". El costo: una
---    persona que trabaje en dos empresas necesita dos correos.
+-- 1. The email is unique across ALL of Trazo, not per organization. That way
+--    the login is just email + password, with no "company code". The cost: a
+--    person who works at two companies needs two emails.
 --
--- 2. La contraseña nunca se guarda: se guarda su hash bcrypt (incluye la sal).
+-- 2. The password is never stored: its bcrypt hash is (the salt is inside it).
 --
--- 3. Sesiones en el servidor: la cookie lleva un token al azar y aquí se guarda
---    solo el hash SHA-256 de ese token. Si alguien roba una copia de la base,
---    no puede usar las sesiones, porque no tiene los tokens originales.
+-- 3. Server-side sessions: the cookie carries a random token, and only the
+--    SHA-256 hash of that token is stored here. If someone steals a copy of
+--    the database, they cannot use the sessions, because they do not have the
+--    original tokens.
 --
--- 4. Los usuarios no se borran, se desactivan (activo = false). Sus
---    movimientos siguen apuntando a ellos y el historial queda completo.
+-- 4. Users are never deleted, they are deactivated (active = false). Their
+--    movements keep pointing to them and the history stays complete.
 
 -- +goose Up
 
-ALTER TABLE usuarios
-    ADD COLUMN correo          text,
-    ADD COLUMN contrasena_hash text,
-    ADD COLUMN activo          boolean NOT NULL DEFAULT true,
-    -- El código guarda el correo en minúsculas; la base lo exige para que
-    -- "Ana@x.com" y "ana@x.com" no sean dos cuentas distintas.
-    ADD CONSTRAINT usuarios_correo_minusculas CHECK (correo = lower(correo)),
-    ADD CONSTRAINT usuarios_correo_unico UNIQUE (correo),
-    -- Correo y contraseña van juntos: o están los dos o no está ninguno.
-    -- Un operario sin correo solo podrá entrar por carnet en el kiosco.
-    ADD CONSTRAINT usuarios_correo_con_contrasena CHECK ((correo IS NULL) = (contrasena_hash IS NULL)),
-    -- El admin siempre entra con correo y contraseña.
-    ADD CONSTRAINT usuarios_admin_con_correo CHECK (rol <> 'admin' OR correo IS NOT NULL);
+ALTER TABLE users
+    ADD COLUMN email         text,
+    ADD COLUMN password_hash text,
+    ADD COLUMN active        boolean NOT NULL DEFAULT true,
+    -- The code stores the email in lowercase; the database requires it so that
+    -- "Ana@x.com" and "ana@x.com" are not two different accounts.
+    ADD CONSTRAINT users_email_lowercase CHECK (email = lower(email)),
+    ADD CONSTRAINT users_email_unique UNIQUE (email),
+    -- Email and password go together: either both are there or neither is.
+    -- An operator without email can only get in with a badge at the kiosk.
+    ADD CONSTRAINT users_email_with_password CHECK ((email IS NULL) = (password_hash IS NULL)),
+    -- An admin always signs in with email and password.
+    ADD CONSTRAINT users_admin_has_email CHECK (role <> 'admin' OR email IS NOT NULL);
 
-CREATE TABLE sesiones (
-    token_hash bytea PRIMARY KEY,        -- SHA-256 del token que va en la cookie
-    org_id     uuid NOT NULL REFERENCES organizaciones (id),
-    usuario_id uuid NOT NULL,
-    creado_en  timestamptz NOT NULL DEFAULT now(),
-    expira_en  timestamptz NOT NULL,
-    -- Llave compuesta (idea 2 de la migración 0002): la sesión y su usuario
-    -- son siempre de la misma organización.
-    FOREIGN KEY (org_id, usuario_id) REFERENCES usuarios (org_id, id)
+CREATE TABLE sessions (
+    token_hash bytea PRIMARY KEY,        -- SHA-256 of the token in the cookie
+    org_id     uuid NOT NULL REFERENCES organizations (id),
+    user_id    uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    -- Composite key (idea 2 of migration 0002): the session and its user
+    -- always belong to the same organization.
+    FOREIGN KEY (org_id, user_id) REFERENCES users (org_id, id)
 );
 
--- Borrar las sesiones de un usuario (al desactivarlo) y limpiar las vencidas.
-CREATE INDEX sesiones_usuario ON sesiones (usuario_id);
-CREATE INDEX sesiones_expira ON sesiones (expira_en);
+-- Delete a user's sessions (when deactivating them) and clean up expired ones.
+CREATE INDEX sessions_user ON sessions (user_id);
+CREATE INDEX sessions_expires ON sessions (expires_at);
 
 -- +goose Down
 
-DROP TABLE IF EXISTS sesiones;
-ALTER TABLE usuarios
-    DROP CONSTRAINT IF EXISTS usuarios_admin_con_correo,
-    DROP CONSTRAINT IF EXISTS usuarios_correo_con_contrasena,
-    DROP CONSTRAINT IF EXISTS usuarios_correo_unico,
-    DROP CONSTRAINT IF EXISTS usuarios_correo_minusculas,
-    DROP COLUMN IF EXISTS activo,
-    DROP COLUMN IF EXISTS contrasena_hash,
-    DROP COLUMN IF EXISTS correo;
+DROP TABLE IF EXISTS sessions;
+ALTER TABLE users
+    DROP CONSTRAINT IF EXISTS users_admin_has_email,
+    DROP CONSTRAINT IF EXISTS users_email_with_password,
+    DROP CONSTRAINT IF EXISTS users_email_unique,
+    DROP CONSTRAINT IF EXISTS users_email_lowercase,
+    DROP COLUMN IF EXISTS active,
+    DROP COLUMN IF EXISTS password_hash,
+    DROP COLUMN IF EXISTS email;

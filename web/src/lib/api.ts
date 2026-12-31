@@ -1,74 +1,76 @@
-// Cliente HTTP de Trazo: un envoltorio pequeño sobre fetch.
+// Trazo's HTTP client: a small wrapper around fetch.
 //
-// Todas las llamadas a la API pasan por aquí, así que en un solo lugar se
-// decide la URL base, que se mande la cookie, cómo se lee el JSON y cómo se
-// convierte un error del backend en un error de JavaScript.
+// Every API call goes through here, so a single place decides the base URL,
+// that the cookie is sent, how the JSON is read and how a backend error turns
+// into a JavaScript error.
 
-// En desarrollo Vite reenvía /api a la API de Go (ver vite.config.ts).
+// In development Vite forwards /api to the Go API (see vite.config.ts).
 const BASE = '/api'
 
-// Forma de los errores del backend: {"codigo": "...", "mensaje": "...", "detalles": {...}}
-type CuerpoError = {
-  codigo?: string
-  mensaje?: string
-  detalles?: Record<string, string>
+// Shape of backend errors: {"code": "...", "message": "...", "details": {...}}
+type ErrorBody = {
+  code?: string
+  message?: string
+  details?: Record<string, string>
 }
 
-// ApiError guarda todo lo que el backend dijo, para que cada pantalla decida
-// qué mostrar: el status (401, 409...), el código fijo y los campos inválidos.
+// ApiError keeps everything the backend said, so each screen decides what to
+// show: the status (401, 409...), the fixed code and the invalid fields.
+// The user never sees `message` (it is in English for developers): screens
+// translate `code` with i18n (see lib/errors.ts).
 export class ApiError extends Error {
   status: number
-  codigo: string
-  detalles: Record<string, string>
+  code: string
+  details: Record<string, string>
 
-  constructor(status: number, cuerpo: CuerpoError) {
-    super(cuerpo.mensaje ?? 'Algo salió mal, intenta de nuevo')
+  constructor(status: number, body: ErrorBody) {
+    super(body.message ?? 'Something went wrong')
     this.name = 'ApiError'
     this.status = status
-    this.codigo = cuerpo.codigo ?? 'desconocido'
-    this.detalles = cuerpo.detalles ?? {}
+    this.code = body.code ?? 'unknown'
+    this.details = body.details ?? {}
   }
 }
 
-// api hace la petición y devuelve el JSON ya tipado (T).
+// api sends the request and returns the JSON already typed (T).
 //
-//   const me = await api<Perfil>('/me')
-//   await api('/auth/login', { method: 'POST', body: { correo, contrasena } })
+//   const me = await api<Profile>('/me')
+//   await api('/auth/login', { method: 'POST', body: { email, password } })
 export async function api<T = void>(
-  ruta: string,
-  opciones: { method?: string; body?: unknown } = {},
+  path: string,
+  options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  let respuesta: Response
+  let response: Response
   try {
-    respuesta = await fetch(BASE + ruta, {
-      method: opciones.method ?? 'GET',
-      // "same-origin": manda la cookie de sesión. Como el front y la API
-      // están en el mismo origen (gracias al proxy), no hace falta más.
+    response = await fetch(BASE + path, {
+      method: options.method ?? 'GET',
+      // "same-origin": sends the session cookie. Since the frontend and the
+      // API share the same origin (thanks to the proxy), nothing else is needed.
       credentials: 'same-origin',
-      headers: opciones.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: opciones.body !== undefined ? JSON.stringify(opciones.body) : undefined,
+      headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
-    // fetch solo falla así cuando no hubo respuesta (API apagada, sin red).
-    throw new ApiError(0, { codigo: 'sin_conexion', mensaje: 'No hay conexión con el servidor' })
+    // fetch only fails like this when there was no response (API down, no network).
+    throw new ApiError(0, { code: 'no_connection', message: 'Cannot reach the server' })
   }
 
-  // 204 No Content (por ejemplo el logout): no hay cuerpo que leer.
-  if (respuesta.status === 204) {
+  // 204 No Content (logout, for example): there is no body to read.
+  if (response.status === 204) {
     return undefined as T
   }
 
-  // Si el cuerpo no es JSON (un 502 del proxy, por ejemplo), seguimos con {}.
-  const cuerpo = await respuesta.json().catch(() => ({}))
+  // If the body is not JSON (a 502 from the proxy, for example), carry on with {}.
+  const body = await response.json().catch(() => ({}))
 
-  if (!respuesta.ok) {
-    throw new ApiError(respuesta.status, cuerpo)
+  if (!response.ok) {
+    throw new ApiError(response.status, body)
   }
-  return cuerpo as T
+  return body as T
 }
 
-// esError dice si un error es de la API con cierto status. Sirve en los
-// componentes: if (esError(error, 404)) ...
-export function esError(error: unknown, status: number): error is ApiError {
+// isApiError says whether an error is an API error with a given status. It is
+// handy in components: if (isApiError(error, 404)) ...
+export function isApiError(error: unknown, status: number): error is ApiError {
   return error instanceof ApiError && error.status === status
 }
