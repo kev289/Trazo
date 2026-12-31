@@ -58,4 +58,42 @@ describe('SiteSelector', () => {
     expect(await screen.findByText('Bodega central')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
+
+  it('works with the keyboard: opens on the chosen site and moves with the arrows', async () => {
+    localStorage.setItem('trazo.site', SITE_B)
+    apiFor('admin')
+    renderWithProviders(<SiteSelector />)
+    const button = await screen.findByRole('button', { name: /Planta norte/ })
+    const item = (name: string) => screen.getByRole('menuitemradio', { name })
+
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(item('Planta norte')).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(item('Todas las sedes')).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(item('Bodega central')).toHaveFocus()
+    await userEvent.keyboard('{End}')
+    expect(item('Todas las sedes')).toHaveFocus()
+    await userEvent.keyboard('{Home}{Enter}')
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(localStorage.getItem('trazo.site')).toBe(SITE_A)
+    expect(screen.getByRole('button', { name: /Bodega central/ })).toHaveFocus()
+  })
+
+  it('closes when the focus moves on with Tab', async () => {
+    apiFor('admin')
+    renderWithProviders(
+      <>
+        <SiteSelector />
+        <button type="button">siguiente</button>
+      </>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /Todas las sedes/ }))
+    await userEvent.tab()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'siguiente' })).toHaveFocus()
+  })
 })
+
