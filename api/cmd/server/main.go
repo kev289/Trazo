@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/kev289/trazo/api/internal/auth"
+	"github.com/kev289/trazo/api/internal/movements"
 	"github.com/kev289/trazo/api/internal/platform/config"
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 	"github.com/kev289/trazo/api/internal/products"
+	"github.com/kev289/trazo/api/internal/sites"
 	"github.com/kev289/trazo/api/internal/users"
 )
 
@@ -61,8 +63,8 @@ func main() {
 	auth.NewHandler(authSvc, !cfg.DevMode).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
 	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
-
-	// TODO: register movements and sites here, on the protected mux.
+	sites.NewHandler(sites.NewService(sites.NewRepo(queries))).Register(protected)
+	movements.NewHandler(movements.NewService(movements.NewRepo(pool))).Register(protected)
 
 	// "/" catches everything that did not match a more specific public route.
 	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.DevMode).Require(protected))
