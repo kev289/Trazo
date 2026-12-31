@@ -218,7 +218,7 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen, live stock over WebSockets, minimum stock alerts (per site, with a background worker, pushed live) and the frontend (sign-in, sign-up, products, movements, labels, scan, alerts, categories, sites and settings) in Spanish and English. Next up: physical counts and the security hardening branch.
+v0.1.0 released on 2026-12-31 with the v1 core. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen, live stock over WebSockets, minimum stock alerts (per site, with a background worker, pushed live) and the frontend (sign-in, sign-up, products, movements, labels, scan, alerts, categories, sites and settings) in Spanish and English. Still pending from v1: physical counts. Next, in this order: v0.2.0 visual design, security hardening, then hierarchical locations (bins, racks and zones inside a site). The full order is in the [roadmap](docs/specification.md#13-roadmap).
 
 ## License
 
