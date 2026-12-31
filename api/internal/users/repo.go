@@ -10,7 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kev289/trazo/api/internal/auth"
+	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
+	"github.com/kev289/trazo/api/internal/sites"
 )
 
 // Repo saves and reads users. It receives the pool because deactivating uses a
@@ -34,20 +36,39 @@ type newUser struct {
 	Badge        *string
 }
 
+// Create saves the user. If they get a site, the site is locked (FOR SHARE)
+// and must be active, in the same transaction as the insert: nobody can be
+// assigned to a site that is being deactivated at that same moment.
 func (r *Repo) Create(ctx context.Context, orgID uuid.UUID, in newUser) (User, error) {
-	row, err := r.q.CreateUser(ctx, sqlcdb.CreateUserParams{
-		OrgID:        orgID,
-		SiteID:       in.SiteID,
-		Name:         in.Name,
-		Badge:        in.Badge,
-		Role:         in.Role,
-		Email:        in.Email,
-		PasswordHash: in.PasswordHash,
+	var user User
+	err := db.InTx(ctx, r.pool, func(tx pgx.Tx) error {
+		q := r.q.WithTx(tx)
+
+		if in.SiteID != nil {
+			switch err := sites.CheckActive(ctx, q, orgID, *in.SiteID); {
+			case errors.Is(err, sites.ErrNotFound):
+				return auth.ErrSiteNotFound
+			case err != nil:
+				return err // sites.ErrInactive or a database error
+			}
+		}
+
+		row, err := q.CreateUser(ctx, sqlcdb.CreateUserParams{
+			OrgID:        orgID,
+			SiteID:       in.SiteID,
+			Name:         in.Name,
+			Badge:        in.Badge,
+			Role:         in.Role,
+			Email:        in.Email,
+			PasswordHash: in.PasswordHash,
+		})
+		if err != nil {
+			return auth.TranslateUserError(err)
+		}
+		user = User(row)
+		return nil
 	})
-	if err != nil {
-		return User{}, auth.TranslateUserError(err)
-	}
-	return User(row), nil
+	return user, err
 }
 
 func (r *Repo) List(ctx context.Context, orgID uuid.UUID) ([]User, error) {

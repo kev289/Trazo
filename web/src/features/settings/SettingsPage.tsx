@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useLogout, useSession } from '../auth/api'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 
-// For now Settings shows the account, the language and lets the person sign out.
+// Settings shows the account, the language and sign out. An admin also gets
+// links to manage the organization: categories and sites.
 export function SettingsPage() {
   const { t } = useTranslation()
   const { data: profile } = useSession()
@@ -40,6 +41,22 @@ export function SettingsPage() {
               {logout.isPending ? t('settings.loggingOut') : t('settings.logout')}
             </button>
           </div>
+        </section>
+      )}
+
+      {profile?.user.role === 'admin' && (
+        <section className="card form">
+          <h2>{t('settings.organization')}</h2>
+          <ul className="link-list">
+            <li>
+              <Link to="/settings/categories">{t('categories.title')}</Link>
+              <p className="text-muted">{t('settings.categoriesHint')}</p>
+            </li>
+            <li>
+              <Link to="/settings/sites">{t('sites.title')}</Link>
+              <p className="text-muted">{t('settings.sitesHint')}</p>
+            </li>
+          </ul>
         </section>
       )}
 

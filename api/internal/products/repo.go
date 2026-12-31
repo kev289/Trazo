@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/kev289/trazo/api/internal/categories"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 )
 
@@ -117,7 +118,7 @@ func (r *Repo) StockLevels(ctx context.Context, orgID, productID uuid.UUID) ([]S
 	return levels, nil
 }
 
-func (r *Repo) CategorySchema(ctx context.Context, orgID, categoryID uuid.UUID) ([]SchemaField, error) {
+func (r *Repo) CategorySchema(ctx context.Context, orgID, categoryID uuid.UUID) ([]categories.Field, error) {
 	raw, err := r.q.GetCategorySchema(ctx, sqlcdb.GetCategorySchemaParams{OrgID: orgID, ID: categoryID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrCategoryNotFound
@@ -125,7 +126,7 @@ func (r *Repo) CategorySchema(ctx context.Context, orgID, categoryID uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	var schema []SchemaField
+	var schema []categories.Field
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		return nil, err
 	}

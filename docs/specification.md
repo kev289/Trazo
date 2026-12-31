@@ -209,6 +209,16 @@ Example of `categories.attribute_schema` and `products.attributes`:
 
 The `label` of each field is data that the organization writes (in its own language), so the app shows it as it is and does not translate it.
 
+Rules of a template (`api/internal/categories/schema.go`):
+
+- `key`: lowercase letters, digits and `_`, starting with a letter, 40 characters at most, unique in the template. The app builds it from the label ("Diámetro de rosca" → `diametro_de_rosca`) and it cannot change once saved, because products store their values under it.
+- `type`: `number`, `text` or `option`. `unit` (mm, kg…) only goes with `number`; `options` only with `option`, and an `option` field needs at least one.
+- At most 40 fields per template and 100 options per field.
+- **A new template must fit the products that already use the category.** Before saving, every one of those products is checked against it in the same transaction. If any would break (a new required field it does not have, a removed option it uses, a removed field it has a value for), the change is refused with `409 schema_breaks_products`, which says how many products fail and why.
+- A product without a category cannot carry attributes (`attributes_without_category`).
+
+Site rules (`api/internal/sites`): a site is deactivated, never deleted. It can only be deactivated when it is not the last active one, has no active users and has no stock left. Movements, transfers and new users at an inactive site are refused (`409 site_inactive`); a retry of a movement recorded before the site was closed still gets its original answer.
+
 ## 7. Domain rules
 
 - **Movements are the source of truth.** `stock_levels` is a summary. It only changes inside the same transaction that inserts the movement; no endpoint edits it directly.
@@ -275,9 +285,16 @@ REST with JSON. Draft of the v1 routes:
 | `POST` | `/users` | Create a user with a role and site (admin) |
 | `POST` | `/users/{id}/deactivate` | Deactivate a user and end their sessions (admin) |
 | `POST` | `/auth/badge` | Identification by badge at the kiosk |
-| `GET` | `/sites` | Sites of the organization (done; creating and renaming come later) |
-| `GET` | `/categories` | Categories and their schemas |
-| `POST` | `/categories` | Create a category |
+| `GET` | `/sites` | Active sites of the organization; `?include_inactive=true` adds the inactive ones (done) |
+| `POST` | `/sites` | Add a site (admin, done) |
+| `PUT` | `/sites/{id}` | Rename a site (admin, done) |
+| `POST` | `/sites/{id}/deactivate` | Deactivate a site: no users, no stock and not the last active one (admin, done) |
+| `POST` | `/sites/{id}/activate` | Reactivate a site (admin, done) |
+| `GET` | `/categories` | Categories with their templates and how many products use each one (done) |
+| `GET` | `/categories/{id}` | One category (done) |
+| `POST` | `/categories` | Create a category with its template (admin, done) |
+| `PUT` | `/categories/{id}` | Rename and change the template; refused if it breaks existing products (admin, done) |
+| `DELETE` | `/categories/{id}` | Delete a category that no product uses (admin, done) |
 | `GET` | `/products?q=` | List and search products |
 | `GET` | `/products/{id}` | Detail with stock per site |
 | `POST` | `/products` | Create a product (validates attributes against the schema) |
@@ -416,6 +433,11 @@ Each step is split into small GitHub issues, with a clear definition of "done".
 | Codes drawn as vectors in the PDF | Sharp on any printer, and a lighter file than pasting images |
 | Camera with the standard `BarcodeDetector` and the `barcode-detector` package as a fallback | The code follows the web standard; where the browser lacks it, the package gives the same API with ZXing in WebAssembly, served by the app itself (no CDN) |
 | Vitest + React Testing Library for the frontend | Vitest reuses Vite's config; Testing Library tests what a person sees and types, which fits a form meant for a scanner and a keyboard |
+| Natural order with an ICU collation (`natural_sort`) | "M6" sorts before "M10" for names that mix words and numbers, without a column or a function of our own |
+| Search ranked in tiers (exact code, whole token, contains, similar) | Trigram similarity alone gave "M10" a score for "M6" and the old tie-break by name put it first; a whole token match ("M6" not followed by a digit) is what a person means |
+| A template change is checked against the products that use it | Editing a template must never leave products with values the catalog no longer understands |
+| Keys of saved template fields are fixed | Products store values under the key; renaming the label is enough for the people who read it |
+| Sites deactivated with `FOR SHARE` / `FOR NO KEY UPDATE` locks | A movement and a deactivation at the same moment wait for each other, so a site is never closed with stock or a movement written to a closed site |
 | Migrations rewritten in English instead of a rename migration | There was no production database yet, and a rename migration would have left the Spanish DDL in the history forever |
 
 ## 15. Open items and ideas

@@ -74,26 +74,6 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 	return i, err
 }
 
-const getCategorySchema = `-- name: GetCategorySchema :one
-SELECT attribute_schema FROM categories
-WHERE org_id = $1 AND id = $2
-`
-
-type GetCategorySchemaParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
-}
-
-// A category's attribute schema, to validate a product's attributes. It lives
-// here because only products uses it for now; once the categories module
-// exists it can move there.
-func (q *Queries) GetCategorySchema(ctx context.Context, arg GetCategorySchemaParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getCategorySchema, arg.OrgID, arg.ID)
-	var attribute_schema []byte
-	err := row.Scan(&attribute_schema)
-	return attribute_schema, err
-}
-
 const getProduct = `-- name: GetProduct :one
 SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at FROM products
 WHERE org_id = $1 AND id = $2
@@ -159,7 +139,7 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 const listProducts = `-- name: ListProducts :many
 SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at FROM products
 WHERE org_id = $1
-ORDER BY name, id
+ORDER BY name COLLATE natural_sort, id
 LIMIT $2 OFFSET $3
 `
 
@@ -169,8 +149,9 @@ type ListProductsParams struct {
 	RowOffset int32
 }
 
-// Simple pagination with LIMIT and OFFSET. The id at the end of ORDER BY keeps
-// the order stable even if two products have the same name.
+// Simple pagination with LIMIT and OFFSET. natural_sort (migration 0005) puts
+// "Screw M6" before "Screw M10". The id at the end of ORDER BY keeps the order
+// stable even if two products have the same name.
 func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]Product, error) {
 	rows, err := q.db.Query(ctx, listProducts, arg.OrgID, arg.RowLimit, arg.RowOffset)
 	if err != nil {
@@ -208,7 +189,7 @@ SELECT sl.site_id, s.name AS site_name, sl.quantity, sl.location, sl.updated_at
 FROM stock_levels sl
 JOIN sites s ON s.org_id = sl.org_id AND s.id = sl.site_id
 WHERE sl.org_id = $1 AND sl.product_id = $2
-ORDER BY s.name
+ORDER BY s.name COLLATE natural_sort
 `
 
 type ProductStockLevelsParams struct {
@@ -261,7 +242,17 @@ WHERE org_id = $1
     OR sku ILIKE '%' || $2::text || '%'
     OR barcode = $2::text
   )
-ORDER BY greatest(word_similarity($2::text, name), word_similarity($2::text, sku)) DESC, name, id
+ORDER BY
+  CASE
+    WHEN lower(sku) = lower($2::text) OR barcode = $2::text THEN 0
+    WHEN name ~* ('(^|[^[:alnum:]])' || regexp_replace($2::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])')
+      OR sku ~* ('(^|[^[:alnum:]])' || regexp_replace($2::text, '([^[:alnum:][:space:]])', '\\\1', 'g') || '($|[^[:digit:]])') THEN 1
+    WHEN name ILIKE '%' || $2::text || '%' OR sku ILIKE '%' || $2::text || '%' THEN 2
+    ELSE 3
+  END,
+  greatest(word_similarity($2::text, name), word_similarity($2::text, sku)) DESC,
+  name COLLATE natural_sort,
+  id
 LIMIT $3 OFFSET $4
 `
 
@@ -272,7 +263,9 @@ type SearchProductsParams struct {
 	RowOffset int32
 }
 
-// Fuzzy search with pg_trgm (tolerates typos).
+// Fuzzy search with pg_trgm (tolerates typos), ordered by relevance.
+//
+// WHERE (which products match), same as before:
 //
 //	word_similarity(q, name) -> from 0 to 1, how much q looks like some part
 //	                            of name ("tornilo" vs "Tornillo M6")
@@ -281,7 +274,26 @@ type SearchProductsParams struct {
 // 0.3 is the minimum similarity; it comes from testing ("gualla" vs "guaya"
 // gives 0.43). The functions do not use the gin index (ILIKE does); for
 // thousands of products it does not matter. If it ever weighs, switch to the
-// <% operator with that same threshold. The closest matches come first.
+// <% operator with that same threshold.
+//
+// ORDER BY (which come first), in tiers:
+//  0. the SKU or the barcode is exactly q
+//  1. q appears as a whole "token": it starts a word and is not followed by
+//     another digit. "M6" is a token of "Screw M6" and "Screw M6x20", but
+//     not of "Screw M60". This is the fix for "M6 shows M10 first": with
+//     trigrams alone, "M6" and "M10" share the trigram "  m", so M10 also
+//     gets a score (0.33) and, when scores tie, the old ORDER BY name put
+//     "M10" before "M6" ("1" < "6").
+//  2. q appears anywhere (ILIKE)
+//  3. only similar (typos)
+//
+// Inside a tier: the most similar first, then natural order of the name
+// (natural_sort, migration 0005), then id so pages never repeat a row.
+//
+// token_pattern escapes every character of q that is not a letter, digit or
+// space (a "." or "(" in a reference must not act as regex syntax), and
+// wraps it: (^|[^[:alnum:]]) q ($|[^[:digit:]]). ~* is a case-insensitive
+// regex match.
 func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) ([]Product, error) {
 	rows, err := q.db.Query(ctx, searchProducts,
 		arg.OrgID,

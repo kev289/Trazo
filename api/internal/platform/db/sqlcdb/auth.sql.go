@@ -55,7 +55,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 const createSite = `-- name: CreateSite :one
 INSERT INTO sites (org_id, name)
 VALUES ($1, $2)
-RETURNING id, org_id, name, created_at
+RETURNING id, org_id, name, created_at, active
 `
 
 type CreateSiteParams struct {
@@ -71,6 +71,7 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, e
 		&i.OrgID,
 		&i.Name,
 		&i.CreatedAt,
+		&i.Active,
 	)
 	return i, err
 }

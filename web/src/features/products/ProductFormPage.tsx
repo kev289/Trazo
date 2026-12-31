@@ -2,6 +2,9 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useCreateProduct, useProduct, useUpdateProduct, type Product, type ProductInput } from './api'
+import { attributesFromValues, valuesFromAttributes, type AttributeValues } from './attributes'
+import { AttributeFields } from './AttributeFields'
+import { useCategories, type TemplateField } from '../categories/api'
 import { Field } from '../../components/Field'
 import { ErrorWithRetry, Loading } from '../../components/Status'
 import { ApiError, isApiError } from '../../lib/api'
@@ -41,7 +44,7 @@ type Values = {
   barcode: string
 }
 
-type FieldErrors = Partial<Record<keyof Values, string>>
+type FieldErrors = Partial<Record<keyof Values | 'category_id', string>>
 
 function ProductForm({ product }: { product?: Product }) {
   const { t } = useTranslation()
@@ -61,6 +64,22 @@ function ProductForm({ product }: { product?: Product }) {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [generalError, setGeneralError] = useState('')
 
+  // Category and its template. The attribute inputs follow the template of
+  // the chosen category.
+  const categories = useCategories()
+  const [categoryId, setCategoryId] = useState(product?.category_id ?? '')
+  const schema: TemplateField[] = categories.data?.find((c) => c.id === categoryId)?.attribute_schema ?? []
+  const [attributeValues, setAttributeValues] = useState<AttributeValues>(() =>
+    stringValues(product?.attributes ?? {}),
+  )
+  const [attributeErrors, setAttributeErrors] = useState<Record<string, string>>({})
+
+  // Changing the category keeps the values whose key the new template also has.
+  function changeCategory(id: string) {
+    setCategoryId(id)
+    setAttributeErrors({})
+  }
+
   function change(field: keyof Values) {
     return (e: ChangeEvent<HTMLInputElement>) => setValues({ ...values, [field]: e.target.value })
   }
@@ -70,14 +89,16 @@ function ProductForm({ product }: { product?: Product }) {
     setGeneralError('')
 
     const found = validate(values)
+    const { attributes, errors: attrErrors } = attributesFromValues(schema, valuesFromAttributes(schema, attributeValues))
     setErrors(found)
-    if (Object.keys(found).length > 0) return
+    setAttributeErrors(attrErrors)
+    if (Object.keys(found).length > 0 || Object.keys(attrErrors).length > 0) return
 
     const input: ProductInput = {
-      // There is no categories screen yet: when editing, the product keeps
-      // the category and attributes it already had.
-      category_id: product?.category_id ?? null,
-      attributes: product?.attributes ?? {},
+      // Only the attributes of the current template are sent: the ones of a
+      // category the person switched away from are dropped.
+      category_id: categoryId || null,
+      attributes,
       sku: values.sku.trim(),
       name: values.name.trim(),
       unit: values.unit.trim(),
@@ -90,8 +111,9 @@ function ProductForm({ product }: { product?: Product }) {
     mutation.mutate(input, {
       onSuccess: (saved) => navigate(`/products/${saved.id}`),
       onError: (error) => {
-        const { byField, general } = apiErrors(error)
+        const { byField, byAttribute, general } = apiErrors(error)
         setErrors(byField)
+        setAttributeErrors(byAttribute)
         setGeneralError(general)
       },
     })
@@ -162,6 +184,41 @@ function ProductForm({ product }: { product?: Product }) {
           />
         </div>
 
+        <div className="field">
+          <label htmlFor="product-category">{t('products.fields.category')}</label>
+          <select
+            id="product-category"
+            value={categoryId}
+            onChange={(e) => changeCategory(e.target.value)}
+            aria-invalid={errors.category_id ? true : undefined}
+            disabled={categories.isPending}
+          >
+            <option value="">{t('products.form.noCategory')}</option>
+            {categories.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          {errors.category_id ? (
+            <p className="field__error">{errors.category_id}</p>
+          ) : (
+            <p className="field__hint">{t('products.form.categoryHint')}</p>
+          )}
+        </div>
+
+        {categoryId && (
+          <fieldset className="attributes-group">
+            <legend>{t('products.form.attributes')}</legend>
+            <AttributeFields
+              schema={schema}
+              values={attributeValues}
+              errors={attributeErrors}
+              onChange={(key, value) => setAttributeValues({ ...attributeValues, [key]: value })}
+            />
+          </fieldset>
+        )}
+
         <Field
           label={t('products.fields.supplier')}
           hint={t('products.form.optional')}
@@ -204,34 +261,49 @@ function validate(v: Values): FieldErrors {
 
 // apiErrors splits an API error between the form's fields and a general
 // message for whatever does not fit any field.
-function apiErrors(error: Error): { byField: FieldErrors; general: string } {
-  if (!(error instanceof ApiError)) return { byField: {}, general: errorMessage(error) }
+function apiErrors(error: Error): { byField: FieldErrors; byAttribute: Record<string, string>; general: string } {
+  const none = { byField: {}, byAttribute: {} }
+  if (!(error instanceof ApiError)) return { ...none, general: errorMessage(error) }
 
   switch (error.code) {
     case 'duplicate_sku': // 409
-      return { byField: { sku: errorMessage(error) }, general: '' }
+      return { ...none, byField: { sku: errorMessage(error) }, general: '' }
     case 'duplicate_barcode': // 409
-      return { byField: { barcode: errorMessage(error) }, general: '' }
+      return { ...none, byField: { barcode: errorMessage(error) }, general: '' }
+    case 'category_not_found':
+      return { ...none, byField: { category_id: errorMessage(error) }, general: '' }
     case 'invalid_input': {
       // details = { "sku": "required", "attributes.diameter_mm": "must_be_number" }
       const byField: FieldErrors = {}
+      const byAttribute: Record<string, string> = {}
       const others: string[] = []
       for (const [field, code] of Object.entries(error.details)) {
-        if (field in formFields) byField[field as keyof Values] = fieldErrorMessage(code)
-        else others.push(`${field}: ${fieldErrorMessage(code)}`)
+        if (field in formFields) byField[field as keyof Values | 'category_id'] = fieldErrorMessage(code)
+        else if (field.startsWith('attributes.')) byAttribute[field.slice('attributes.'.length)] = fieldErrorMessage(code)
+        else others.push(fieldErrorMessage(code))
       }
-      return { byField, general: others.join('. ') }
+      return { byField, byAttribute, general: others.join('. ') }
     }
     default:
-      return { byField: {}, general: errorMessage(error) }
+      return { ...none, general: errorMessage(error) }
   }
 }
 
-const formFields: Record<keyof Values, true> = {
+const formFields: Record<keyof Values | 'category_id', true> = {
+  category_id: true,
   sku: true,
   name: true,
   unit: true,
   min_stock: true,
   supplier: true,
   barcode: true,
+}
+
+// stringValues turns a saved product's attributes into input texts.
+function stringValues(attributes: Record<string, unknown>): AttributeValues {
+  const values: AttributeValues = {}
+  for (const [key, value] of Object.entries(attributes)) {
+    values[key] = value === null || value === undefined ? '' : String(value)
+  }
+  return values
 }

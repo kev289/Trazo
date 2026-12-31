@@ -54,6 +54,8 @@ var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,100}$`)
 var (
 	ErrProductNotFound = errors.New("the product does not exist")
 	ErrSiteNotFound    = errors.New("the site does not exist")
+	// ErrSiteInactive: the site was deactivated and takes no new movements.
+	ErrSiteInactive = errors.New("the site is deactivated and takes no new movements")
 	// ErrSiteNotAllowed: an operator tried to work with a site that is not theirs.
 	ErrSiteNotAllowed = errors.New("you can only record or see movements of your own site")
 	// ErrAdminOnly: an operator tried an adjustment.

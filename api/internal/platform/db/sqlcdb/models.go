@@ -65,6 +65,7 @@ type Site struct {
 	OrgID     uuid.UUID
 	Name      string
 	CreatedAt time.Time
+	Active    bool
 }
 
 type StockLevel struct {

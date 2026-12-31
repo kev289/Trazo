@@ -1,8 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes } from 'react-router'
+import { AdminOnly } from './components/AdminOnly'
 import { ComingSoon } from './components/ComingSoon'
 import { Layout } from './components/Layout'
 import { LoginPage } from './features/auth/LoginPage'
+import { CategoriesPage } from './features/categories/CategoriesPage'
+import { CategoryFormPage } from './features/categories/CategoryFormPage'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { SignupPage } from './features/auth/SignupPage'
 import { MovementsPage } from './features/movements/MovementsPage'
@@ -13,6 +16,7 @@ import { LabelsPage } from './features/labels/LabelsPage'
 import { QrRedirect } from './features/scanner/QrRedirect'
 import { ScannerPage } from './features/scanner/ScannerPage'
 import { SettingsPage } from './features/settings/SettingsPage'
+import { SitesPage } from './features/sites/SitesPage'
 
 // The app's route map. Nested routes inherit from their parent: everything
 // inside <ProtectedRoute> requires a session, and everything inside <Layout>
@@ -36,6 +40,10 @@ export default function App() {
           <Route path="/scan" element={<ScannerPage />} />
           <Route path="/labels" element={<LabelsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/categories" element={<AdminOnly><CategoriesPage /></AdminOnly>} />
+          <Route path="/settings/categories/new" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
+          <Route path="/settings/categories/:id" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
+          <Route path="/settings/sites" element={<AdminOnly><SitesPage /></AdminOnly>} />
 
           {/* Dock sections that are not built yet. */}
           <Route path="/home" element={<ComingSoon title={t('nav.home')} text={t('comingSoon.home')} />} />

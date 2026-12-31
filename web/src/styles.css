@@ -854,3 +854,137 @@ input[readonly] {
   background: var(--amber-bg);
   color: var(--amber);
 }
+
+/* ---------- Categories and sites (Settings) ----------
+   Plain on purpose: the final visual design comes later. Only the variables
+   at the top of the file set colors and sizes. */
+textarea {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--black);
+  border-radius: var(--radius);
+  font: inherit;
+  background: var(--white);
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: none;
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgb(20 184 166 / 0.25);
+}
+
+textarea[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+fieldset {
+  border: 1px solid var(--gray-line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin: 0 0 1rem;
+}
+
+legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.btn--small {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.btn--danger {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--white);
+}
+
+.badge--muted {
+  background: var(--white);
+  border: 1px solid var(--gray-line);
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.checkbox input {
+  width: auto;
+}
+
+.template {
+  margin: 1.5rem 0 1rem;
+}
+
+.template__actions,
+.row-actions,
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.template__actions {
+  justify-content: space-between;
+}
+
+.template__buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.row-actions {
+  justify-content: flex-end;
+}
+
+.inline-form input {
+  width: auto;
+  flex: 1;
+  min-width: 10rem;
+}
+
+.link-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.link-list a {
+  font-weight: 600;
+}
+
+.form--inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.form--inline .form__actions {
+  margin-top: 1.6rem;
+}
+
+.danger-zone {
+  margin-top: 1rem;
+  border-color: var(--red);
+}
+
+@media (max-width: 640px) {
+  .form--inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .form--inline .form__actions {
+    margin-top: 0;
+  }
+}

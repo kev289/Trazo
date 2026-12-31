@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kev289/trazo/api/internal/auth"
+	"github.com/kev289/trazo/api/internal/categories"
 	"github.com/kev289/trazo/api/internal/labels"
 	"github.com/kev289/trazo/api/internal/movements"
 	"github.com/kev289/trazo/api/internal/platform/config"
@@ -64,7 +65,8 @@ func main() {
 	auth.NewHandler(authSvc, !cfg.DevMode).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
 	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
-	sites.NewHandler(sites.NewService(sites.NewRepo(queries))).Register(protected)
+	sites.NewHandler(sites.NewService(sites.NewRepo(pool))).Register(protected)
+	categories.NewHandler(categories.NewService(categories.NewRepo(pool))).Register(protected)
 	movements.NewHandler(movements.NewService(movements.NewRepo(pool))).Register(protected)
 	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
 
