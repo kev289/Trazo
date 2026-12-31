@@ -1,388 +1,396 @@
-# Especificación de Trazo
+# Trazo specification
 
-Documento vivo. Recoge qué es Trazo, qué entra en cada versión, cómo se modelan los datos y por qué se tomó cada decisión. Se actualiza cada vez que algo cambia.
+A living document. It covers what Trazo is, what goes into each version, how the data is modeled and why each decision was made. It is updated every time something changes.
 
-## Contenido
+## Contents
 
-1. [Problema](#1-problema)
-2. [Para quién es](#2-para-quién-es)
-3. [Qué lo hace distinto](#3-qué-lo-hace-distinto)
-4. [Alcance por versiones](#4-alcance-por-versiones)
-5. [Fuera de alcance](#5-fuera-de-alcance)
-6. [Modelo de datos](#6-modelo-de-datos)
-7. [Reglas del dominio](#7-reglas-del-dominio)
-8. [Arquitectura](#8-arquitectura)
+1. [Problem](#1-problem)
+2. [Who it is for](#2-who-it-is-for)
+3. [What makes it different](#3-what-makes-it-different)
+4. [Scope by version](#4-scope-by-version)
+5. [Out of scope](#5-out-of-scope)
+6. [Data model](#6-data-model)
+7. [Domain rules](#7-domain-rules)
+8. [Architecture](#8-architecture)
 9. [API](#9-api)
-10. [Formas de registro](#10-formas-de-registro)
-11. [Búsqueda](#11-búsqueda)
-12. [Etiquetas](#12-etiquetas)
-13. [Plan de avance](#13-plan-de-avance)
-14. [Decisiones](#14-decisiones)
-15. [Pendientes e ideas por mejorar](#15-pendientes-e-ideas-por-mejorar)
+10. [Ways to record](#10-ways-to-record)
+11. [Search](#11-search)
+12. [Labels](#12-labels)
+13. [Roadmap](#13-roadmap)
+14. [Decisions](#14-decisions)
+15. [Open items and ideas](#15-open-items-and-ideas)
 
 ---
 
-## 1. Problema
+## 1. Problem
 
-Muchos inventarios de consumibles (papel, tinta, jabón, repuestos, tornillería, insumos de mantenimiento) se llevan en Excel o en papel. Eso deja tres preguntas sin respuesta clara:
+Many consumables inventories (paper, ink, soap, spare parts, fasteners, maintenance supplies) are kept in Excel or on paper. That leaves three questions without a clear answer:
 
-- **Qué hay**: el stock real casi nunca coincide con la hoja.
-- **Quién gastó qué**: no queda registro de quién sacó un producto, cuándo ni para qué.
-- **Qué comprar**: las compras se hacen cuando algo ya se acabó.
+- **What there is**: the real stock almost never matches the sheet.
+- **Who used what**: there is no record of who took a product, when or what for.
+- **What to buy**: purchases happen when something has already run out.
 
-El problema de fondo no es la falta de una herramienta sino que **la gente no registra**. Registrar una salida toma tiempo, el operario tiene las manos ocupadas o no tiene a la mano el medio para hacerlo, y termina por no hacerlo.
+The underlying problem is not the lack of a tool but that **people do not record**. Recording a stock out takes time, the operator has their hands full or does not have the means at hand, and ends up not doing it.
 
-## 2. Para quién es
+## 2. Who it is for
 
-- Áreas administrativas de empresas medianas y grandes (papelería, aseo, cafetería).
-- Áreas de mantenimiento (repuestos, tornillería, herramientas consumibles), muchas veces repartidas en varias sedes.
-- Negocios pequeños con insumos que se gastan a diario (consultorios odontológicos, barberías, talleres).
+- Administrative areas of medium and large companies (stationery, cleaning, cafeteria).
+- Maintenance areas (spare parts, fasteners, consumable tools), often spread across several sites.
+- Small businesses with supplies used every day (dental offices, barbershops, workshops).
 
-Roles dentro de una organización:
+Roles inside an organization:
 
-| Rol | Puede |
-|-----|-------|
-| `admin` | Ver y gestionar todas las sedes, catálogo, usuarios y reportes |
-| `operario` | Registrar movimientos y consultar stock solo en su sede |
+| Role | Can |
+|------|-----|
+| `admin` | See and manage every site, the catalog, users and reports |
+| `operator` | Record movements and check stock only at their own site |
 
-## 3. Qué lo hace distinto
+## 3. What makes it different
 
-**Varias formas de registrar la misma salida**, para que no haya excusa para no hacerlo:
+**Several ways to record the same stock out**, so there is no excuse not to:
 
-1. **QR con la cámara del celular**: cada producto tiene una URL; se escanea, se pone la cantidad y listo.
-2. **Kiosco fijo con lector de código de barras USB**: para lugares donde no se permiten celulares. El lector funciona como teclado.
-3. **Carnet + producto + cantidad**: el operario se identifica con su carnet, escanea el producto y digita la cantidad.
+1. **QR with the phone camera**: each product has a URL; scan it, enter the quantity and done.
+2. **Fixed kiosk with a USB barcode scanner**: for places where phones are not allowed. The scanner works as a keyboard.
+3. **Badge + product + quantity**: the operator identifies with their badge, scans the product and types the quantity.
 
-Las tres terminan en la misma llamada (`POST /movimientos`). El flujo tiene que poder completarse **solo con lector y teclado**, sin mouse ni pantalla táctil.
+All three end in the same call (`POST /movements`). The flow has to be doable **with only a scanner and a keyboard**, without a mouse or touch screen.
 
-A eso se suman los **conteos físicos**: se compara lo que hay en el estante con lo que dice el sistema y se muestran las diferencias por sede. Así se ve dónde no se está registrando.
+On top of that come **physical counts**: what is on the shelf is compared with what the system says and the differences are shown per site. That shows where recording is not happening.
 
-Otros puntos que lo separan de una hoja de cálculo:
+Other points that set it apart from a spreadsheet:
 
-- Búsqueda que tolera errores de escritura y nombres parecidos.
-- Atributos por tipo de producto (no es lo mismo un tornillo que una resma de papel).
-- Más adelante: llenar el producto escaneando la caja y ver la pieza en 3D con sus medidas.
+- Search that tolerates typos and similar names.
+- Attributes per product type (a screw is not the same as a ream of paper).
+- Later: fill in the product by scanning the box and see the part in 3D with its measurements.
+- The app in Spanish and English (i18n), for teams and customers in either language.
 
-## 4. Alcance por versiones
+## 4. Scope by version
 
-Las tres versiones juntas forman el MVP completo. Después se muestra a clientes, se recoge lo que piden y de ahí salen las siguientes fases. La v1 se puede mostrar de manera informal apenas funcione, sin esperar las otras dos.
+The three versions together make the full MVP. Then it is shown to customers, what they ask for is gathered and the next phases come from there. v1 can be shown informally as soon as it works, without waiting for the other two.
 
-### v1: núcleo del inventario
+### v1: inventory core
 
-- Organizaciones y sedes.
-- Usuarios con rol y sede.
-- Categorías con **plantilla de atributos** (esquema en `jsonb`). Ejemplo: la categoría *tornillería* pide diámetro, largo, tipo de rosca y tipo de cabeza.
-- Productos como **catálogo único** de la organización.
-- Existencias por producto y sede, con ubicación (estante, por ejemplo `C0706`).
-- Movimientos: entrada, salida, ajuste y transferencia entre sedes.
-- Registro por QR, kiosco y carnet.
-- Alerta de stock mínimo.
-- Búsqueda difusa con `pg_trgm`.
-- Generación e impresión de etiquetas.
-- Conteos físicos y reporte de diferencias.
+- Organizations and sites.
+- Users with a role and a site.
+- Categories with an **attribute template** (schema in `jsonb`). Example: the *fasteners* category asks for diameter, length, thread type and head type.
+- Products as the organization's **single catalog**.
+- Stock levels per product and site, with a location (shelf, for example `C0706`).
+- Movements: in, out, adjustment and transfer between sites.
+- Recording by QR, kiosk and badge.
+- Minimum stock alert.
+- Fuzzy search with `pg_trgm`.
+- Label generation and printing.
+- Physical counts and a differences report.
 
-### v2: registro asistido
+### v2: assisted recording
 
-- **Escaneo de cajas** para llenar los datos de un producto nuevo:
-  1. Primero el código de barras del fabricante (EAN), si lo tiene.
-  2. Luego OCR gratuito (Tesseract o PaddleOCR) sobre la cara de la caja con más información.
-  3. Parseo por reglas de textos conocidos, por ejemplo `M6 x 20 DIN 933` → diámetro 6 mm, largo 20 mm, norma DIN 933.
-  4. Un modelo de visión barato solo como respaldo cuando lo anterior no alcanza.
-  5. **El operario confirma** antes de guardar. Nada se guarda solo.
-- **Búsqueda por foto**: se toma foto de una pieza y se buscan productos parecidos con embeddings de imagen.
+- **Box scanning** to fill in the data of a new product:
+  1. First the manufacturer's barcode (EAN), if it has one.
+  2. Then free OCR (Tesseract or PaddleOCR) on the side of the box with the most information.
+  3. Rule-based parsing of known texts, for example `M6 x 20 DIN 933` → diameter 6 mm, length 20 mm, standard DIN 933.
+  4. A cheap vision model only as a fallback when the above is not enough.
+  5. **The operator confirms** before saving. Nothing is saved on its own.
+- **Search by photo**: take a photo of a part and look for similar products with image embeddings.
 
-### v3: visor 3D
+### v3: 3D viewer
 
-- Vista 3D de la pieza en el navegador (React Three Fiber).
-- Etiquetas ancladas a puntos del modelo que muestran los atributos del producto: diámetro, largo, rosca normal o inversa, tipo de cabeza.
-- **Las medidas no salen del escaneo 3D.** Salen de los atributos que se ingresan al registrar el producto. El modelo es solo la forma; al registrar, se ancla cada atributo a un punto del modelo.
-- Camino para obtener el modelo: foto 360° con regla → fotogrametría o Gaussian splatting.
+- A 3D view of the part in the browser (React Three Fiber).
+- Labels anchored to points of the model that show the product's attributes: diameter, length, standard or reverse thread, head type.
+- **The measurements do not come from the 3D scan.** They come from the attributes entered when the product is registered. The model is only the shape; at registration, each attribute is anchored to a point of the model.
+- Path to get the model: 360° photo with a ruler → photogrammetry or Gaussian splatting.
 
-## 5. Fuera de alcance
+## 5. Out of scope
 
-- **WMS**: picking, packing, rutas de despacho y órdenes de salida a clientes. Trazo es un IMS: dice qué hay, dónde y quién lo movió.
-- Ubicaciones finas (pasillo, nivel, posición) más allá del campo de ubicación por estante. Queda como posible extra.
-- Contabilidad, órdenes de compra y facturación.
+- **WMS**: picking, packing, dispatch routes and outbound orders to customers. Trazo is an IMS: it says what there is, where, and who moved it.
+- Fine-grained locations (aisle, level, position) beyond the per-shelf location field. It stays as a possible extra.
+- Accounting, purchase orders and invoicing.
 
-## 6. Modelo de datos
+## 6. Data model
 
 ```
-organizaciones 1──* sedes
-organizaciones 1──* usuarios *──1 sedes
-organizaciones 1──* categorias 1──* productos
-productos      1──* existencias *──1 sedes
-productos      1──* movimientos *──1 sedes
-usuarios       1──* movimientos
+organizations 1──* sites
+organizations 1──* users *──1 sites
+organizations 1──* categories 1──* products
+products      1──* stock_levels *──1 sites
+products      1──* movements *──1 sites
+users         1──* movements
 ```
 
-Borrador del SQL (PostgreSQL). La versión vigente está en `api/db/migrations/0002_tablas_base.sql`; si difieren, manda la migración.
+SQL draft (PostgreSQL). The current version is in `api/db/migrations/0002_base_tables.sql` and `0003_auth.sql`; if they differ, the migrations rule.
 
 ```sql
-CREATE TABLE organizaciones (
+CREATE TABLE organizations (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    nombre     text NOT NULL,
-    creado_en  timestamptz NOT NULL DEFAULT now()
+    name       text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE sedes (
+CREATE TABLE sites (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id     uuid NOT NULL REFERENCES organizaciones(id),
-    nombre     text NOT NULL,
-    UNIQUE (org_id, nombre)
+    org_id     uuid NOT NULL REFERENCES organizations(id),
+    name       text NOT NULL,
+    UNIQUE (org_id, name)
 );
 
-CREATE TABLE usuarios (
+CREATE TABLE users (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id     uuid NOT NULL REFERENCES organizaciones(id),
-    sede_id    uuid REFERENCES sedes(id),          -- null para admin de todas las sedes
-    nombre     text NOT NULL,
-    carnet     text,                                -- código del carnet para el kiosco
-    rol        text NOT NULL CHECK (rol IN ('admin', 'operario')),
-    UNIQUE (org_id, carnet)
+    org_id     uuid NOT NULL REFERENCES organizations(id),
+    site_id    uuid REFERENCES sites(id),           -- null for an admin of every site
+    name       text NOT NULL,
+    badge      text,                                -- badge code for the kiosk
+    role       text NOT NULL CHECK (role IN ('admin', 'operator')),
+    UNIQUE (org_id, badge)
 );
 
-CREATE TABLE categorias (
-    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id     uuid NOT NULL REFERENCES organizaciones(id),
-    nombre     text NOT NULL,
-    esquema    jsonb NOT NULL DEFAULT '[]'          -- campos que pide la categoría
+CREATE TABLE categories (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id           uuid NOT NULL REFERENCES organizations(id),
+    name             text NOT NULL,
+    attribute_schema jsonb NOT NULL DEFAULT '[]'    -- fields the category asks for
 );
 
-CREATE TABLE productos (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id       uuid NOT NULL REFERENCES organizaciones(id),
-    categoria_id uuid REFERENCES categorias(id),
-    sku          text NOT NULL,
-    nombre       text NOT NULL,
-    unidad       text NOT NULL,                     -- und, caja, litro, metro...
-    atributos    jsonb NOT NULL DEFAULT '{}',       -- valores según el esquema de la categoría
-    stock_minimo numeric NOT NULL DEFAULT 0,
-    proveedor    text,
-    codigo_barras text,                             -- EAN del fabricante si existe
+CREATE TABLE products (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id      uuid NOT NULL REFERENCES organizations(id),
+    category_id uuid REFERENCES categories(id),
+    sku         text NOT NULL,
+    name        text NOT NULL,
+    unit        text NOT NULL,                      -- unit, box, liter, meter...
+    attributes  jsonb NOT NULL DEFAULT '{}',        -- values that follow the category's schema
+    min_stock   numeric NOT NULL DEFAULT 0,
+    supplier    text,
+    barcode     text,                               -- manufacturer's EAN if there is one
     UNIQUE (org_id, sku)
 );
 
-CREATE TABLE existencias (
-    producto_id uuid NOT NULL REFERENCES productos(id),
-    sede_id     uuid NOT NULL REFERENCES sedes(id),
-    cantidad    numeric NOT NULL DEFAULT 0,
-    ubicacion   text,                               -- ej. C0706
-    PRIMARY KEY (producto_id, sede_id)
+CREATE TABLE stock_levels (
+    product_id uuid NOT NULL REFERENCES products(id),
+    site_id    uuid NOT NULL REFERENCES sites(id),
+    quantity   numeric NOT NULL DEFAULT 0,
+    location   text,                                -- e.g. C0706
+    PRIMARY KEY (product_id, site_id)
 );
 
-CREATE TABLE movimientos (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id            uuid NOT NULL REFERENCES organizaciones(id),
-    producto_id       uuid NOT NULL REFERENCES productos(id),
-    sede_id           uuid NOT NULL REFERENCES sedes(id),
-    usuario_id        uuid NOT NULL REFERENCES usuarios(id),
-    tipo              text NOT NULL CHECK (tipo IN ('entrada', 'salida', 'ajuste', 'transferencia')),
-    cantidad          numeric NOT NULL,             -- positiva entra, negativa sale
-    nota              text,
-    transferencia_id  uuid,                         -- agrupa la salida y la entrada de una transferencia
-    clave_idempotencia text NOT NULL,
-    creado_en         timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (org_id, clave_idempotencia)
+CREATE TABLE movements (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id          uuid NOT NULL REFERENCES organizations(id),
+    product_id      uuid NOT NULL REFERENCES products(id),
+    site_id         uuid NOT NULL REFERENCES sites(id),
+    user_id         uuid NOT NULL REFERENCES users(id),
+    type            text NOT NULL CHECK (type IN ('in', 'out', 'adjustment', 'transfer')),
+    quantity        numeric NOT NULL,               -- positive comes in, negative goes out
+    note            text,
+    transfer_id     uuid,                           -- groups the out and the in of a transfer
+    idempotency_key text NOT NULL,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (org_id, idempotency_key)
 );
 
-CREATE INDEX productos_nombre_trgm ON productos USING gin (nombre gin_trgm_ops);
-CREATE INDEX productos_sku_trgm    ON productos USING gin (sku gin_trgm_ops);
+CREATE INDEX products_name_trgm ON products USING gin (name gin_trgm_ops);
+CREATE INDEX products_sku_trgm  ON products USING gin (sku gin_trgm_ops);
 ```
 
-Ejemplo de `categorias.esquema` y `productos.atributos`:
+Example of `categories.attribute_schema` and `products.attributes`:
 
 ```jsonc
-// esquema de la categoría "Tornillería"
+// schema of the "Fasteners" category
 [
-  { "clave": "diametro_mm", "etiqueta": "Diámetro", "tipo": "numero", "requerido": true },
-  { "clave": "largo_mm",    "etiqueta": "Largo",    "tipo": "numero", "requerido": true },
-  { "clave": "rosca",       "etiqueta": "Rosca",    "tipo": "opcion", "opciones": ["normal", "inversa"] },
-  { "clave": "cabeza",      "etiqueta": "Cabeza",   "tipo": "opcion", "opciones": ["hexagonal", "allen", "phillips", "plana"] }
+  { "key": "diameter_mm", "label": "Diameter", "type": "number", "required": true },
+  { "key": "length_mm",   "label": "Length",   "type": "number", "required": true },
+  { "key": "thread",      "label": "Thread",   "type": "option", "options": ["standard", "reverse"] },
+  { "key": "head",        "label": "Head",     "type": "option", "options": ["hex", "allen", "phillips", "flat"] }
 ]
 
-// atributos de un producto de esa categoría
-{ "diametro_mm": 3, "largo_mm": 20, "rosca": "inversa", "cabeza": "allen" }
+// attributes of a product in that category
+{ "diameter_mm": 3, "length_mm": 20, "thread": "reverse", "head": "allen" }
 ```
 
-## 7. Reglas del dominio
+The `label` of each field is data that the organization writes (in its own language), so the app shows it as it is and does not translate it.
 
-- **Los movimientos son la fuente de verdad.** `existencias` es un resumen. Solo cambia dentro de la misma transacción que inserta el movimiento; ningún endpoint la edita directamente.
-- **Transferencia** entre sedes = una salida en la sede origen + una entrada en la sede destino, en una sola transacción y con el mismo `transferencia_id`. Las dos filas llevan `tipo = transferencia`; el signo de la cantidad dice cuál sale (negativa) y cuál entra (positiva). Más adelante se puede agregar un estado "en tránsito".
-- **Idempotencia**: cada movimiento lleva una clave única generada por el cliente. Si la red falla y el cliente reintenta, la base rechaza el duplicado y no se descuenta dos veces.
-- **Permisos por sede**: un operario solo registra y consulta en su sede. El admin ve todas.
-- **Stock negativo**: por defecto no se permite una salida mayor al stock. Si pasa, se registra como ajuste con nota (decisión revisable).
-- **Conteo físico**: se guarda la cantidad contada; la diferencia contra el sistema se registra como un movimiento de `ajuste`, de modo que el historial siempre explica el stock actual.
+## 7. Domain rules
 
-## 8. Arquitectura
+- **Movements are the source of truth.** `stock_levels` is a summary. It only changes inside the same transaction that inserts the movement; no endpoint edits it directly.
+- **A transfer** between sites = an out at the origin site + an in at the destination site, in a single transaction and with the same `transfer_id`. Both rows have `type = transfer`; the sign of the quantity says which one goes out (negative) and which one comes in (positive). An "in transit" status can be added later.
+- **Idempotency**: each movement carries a unique key generated by the client. If the network fails and the client retries, the database rejects the duplicate and the stock is not subtracted twice.
+- **Per-site permissions**: an operator only records and checks at their site. The admin sees all of them.
+- **Negative stock**: by default a stock out larger than the stock is not allowed. If it happens, it is recorded as an adjustment with a note (decision open to review).
+- **Physical count**: the counted quantity is stored; the difference against the system is recorded as an `adjustment` movement, so the history always explains the current stock.
+
+## 8. Architecture
 
 ```
 trazo/
-├── api/   Go: monolito modular
+├── api/   Go: modular monolith
 └── web/   React + Vite: PWA
 ```
 
 ### Backend (api/)
 
-- Go con `net/http` de la librería estándar. Si el enrutamiento crece, migrar a `chi`.
-- **Monolito modular**: cada módulo (`productos`, `movimientos`, `sedes`, `auth`, `alertas`) vive en su propio paquete con tres capas:
+- Go with `net/http` from the standard library. If routing grows, move to `chi`.
+- **Modular monolith**: each module (`products`, `movements`, `sites`, `auth`, `users`, `alerts`) lives in its own package with three layers:
 
 ```
-handler.go   HTTP: lee la petición, valida y responde JSON
-service.go   reglas de negocio y transacciones
-repo.go      acceso a datos con el código generado por sqlc
-model.go     structs del módulo
+handler.go   HTTP: reads the request, validates and responds with JSON
+service.go   business rules and transactions
+repo.go      data access with the code generated by sqlc
 ```
 
-- Los tipos son `structs` dentro del paquete de cada módulo. No hay una carpeta global de tipos.
-- PostgreSQL con `sqlc` (SQL escrito a mano → código Go tipado) y migraciones versionadas en `db/migrations`.
-- Docker Compose para la base en desarrollo (imagen `pgvector/pgvector`, que trae `pgvector`; `pg_trgm` viene en contrib).
-- **Worker de alertas**: una goroutine con `time.Ticker` revisa productos bajo el stock mínimo y genera alertas.
-- **Avisos en tiempo real**: un hub de WebSockets (goroutines y channels, un grupo de conexiones por `org_id`). Cuando un movimiento se confirma, el hub avisa a los clientes de esa organización. Librería: `coder/websocket` o `gorilla/websocket`.
+- Types are `structs` inside each module's package. There is no global types folder.
+- PostgreSQL with `sqlc` (hand-written SQL → typed Go code) and versioned migrations in `db/migrations`.
+- Docker Compose for the database in development (image `pgvector/pgvector`, which brings `pgvector`; `pg_trgm` comes in contrib).
+- **Alerts worker**: a goroutine with `time.Ticker` checks products below the minimum stock and creates alerts.
+- **Real-time notices**: a WebSocket hub (goroutines and channels, one group of connections per `org_id`). When a movement is confirmed, the hub notifies that organization's clients. Library: `coder/websocket` or `gorilla/websocket`.
+- **Errors with fixed codes**: every error response is `{"code", "message", "details"}`. `code` and the values of `details` are codes (`duplicate_sku`, `required`) that the frontend translates; `message` is English for developers.
 
 ### Frontend (web/)
 
 - React + Vite + TanStack Query.
-- **PWA instalable** con acceso a la cámara para leer QR. Funciona también en terminales industriales con navegador.
-- Al recibir un aviso por WebSocket, el front invalida la caché de TanStack Query del producto o de la lista afectada y vuelve a pedir los datos.
-- Modo offline (cola de movimientos que se sincroniza después) queda para una fase posterior. La clave de idempotencia ya prepara el terreno.
+- **i18n with react-i18next**: every text on screen comes from `web/src/i18n/locales/` (Spanish by default, and English). The person picks the language on the sign-in screen or in Settings, and it is saved in the browser.
+- **Installable PWA** with camera access to read QR codes. It also works on industrial terminals with a browser.
+- When a WebSocket notice arrives, the frontend invalidates the TanStack Query cache of the affected product or list and asks for the data again.
+- Offline mode (a queue of movements that syncs later) is left for a later phase. The idempotency key already prepares the ground.
 
-### Servicios externos al monolito (futuro)
+### Services outside the monolith (future)
 
-- **minivec**: base de datos vectorial propia en Go (repositorio aparte), consumida por Trazo como microservicio de búsqueda vía gRPC.
-- **OCR**: segundo candidato a separarse como servicio, por ser pesado y opcional.
-- **Embeddings**: con un modelo local gratuito (por ejemplo `multilingual-e5-small` con Ollama) en lugar de una API paga. Los vectores se guardan en `pgvector` dentro de la misma Postgres mientras minivec no esté listo.
+- **minivec**: our own vector database in Go (separate repository), used by Trazo as a search microservice via gRPC.
+- **OCR**: second candidate to become its own service, because it is heavy and optional.
+- **Embeddings**: with a free local model (for example `multilingual-e5-small` with Ollama) instead of a paid API. Vectors are stored in `pgvector` inside the same Postgres while minivec is not ready.
 
 ## 9. API
 
-REST con JSON. Borrador de rutas para v1:
+REST with JSON. Draft of the v1 routes:
 
-| Método | Ruta | Uso |
-|--------|------|-----|
-| `GET` | `/health` | Estado del servidor |
-| `POST` | `/auth/registro` | Crear empresa, primera sede y admin (deja la sesión iniciada) |
-| `POST` | `/auth/login` | Inicio de sesión |
-| `POST` | `/auth/logout` | Cierre de sesión |
-| `GET` | `/me` | Usuario, organización y sede de la sesión |
-| `GET` | `/usuarios` | Usuarios de la organización (admin) |
-| `POST` | `/usuarios` | Crear usuario con rol y sede (admin) |
-| `POST` | `/usuarios/{id}/desactivar` | Desactivar usuario y cerrar sus sesiones (admin) |
-| `POST` | `/auth/carnet` | Identificación por carnet en kiosco |
-| `GET` | `/sedes` | Sedes de la organización |
-| `GET` | `/categorias` | Categorías y sus esquemas |
-| `POST` | `/categorias` | Crear categoría |
-| `GET` | `/productos?q=` | Listar y buscar productos |
-| `GET` | `/productos/{id}` | Detalle con existencias por sede |
-| `POST` | `/productos` | Crear producto (valida atributos contra el esquema) |
-| `GET` | `/productos/codigo/{codigo}` | Buscar por SKU, código de barras o QR |
-| `POST` | `/movimientos` | Registrar entrada, salida o ajuste |
-| `POST` | `/transferencias` | Transferir entre sedes |
-| `GET` | `/movimientos?producto=&sede=` | Historial |
-| `POST` | `/conteos` | Registrar conteo físico |
-| `GET` | `/alertas` | Productos bajo el mínimo |
-| `GET` | `/etiquetas?productos=` | PDF de etiquetas |
-| `GET` | `/ws` | WebSocket de avisos |
+| Method | Route | Use |
+|--------|-------|-----|
+| `GET` | `/health` | Server status |
+| `POST` | `/auth/signup` | Create a company, its first site and admin (leaves the session started) |
+| `POST` | `/auth/login` | Sign in |
+| `POST` | `/auth/logout` | Sign out |
+| `GET` | `/me` | User, organization and site of the session |
+| `GET` | `/users` | Users of the organization (admin) |
+| `POST` | `/users` | Create a user with a role and site (admin) |
+| `POST` | `/users/{id}/deactivate` | Deactivate a user and end their sessions (admin) |
+| `POST` | `/auth/badge` | Identification by badge at the kiosk |
+| `GET` | `/sites` | Sites of the organization |
+| `GET` | `/categories` | Categories and their schemas |
+| `POST` | `/categories` | Create a category |
+| `GET` | `/products?q=` | List and search products |
+| `GET` | `/products/{id}` | Detail with stock per site |
+| `POST` | `/products` | Create a product (validates attributes against the schema) |
+| `GET` | `/products/code/{code}` | Find by SKU, barcode or QR |
+| `POST` | `/movements` | Record a stock in, stock out or adjustment |
+| `POST` | `/transfers` | Transfer between sites |
+| `GET` | `/movements?product=&site=` | History |
+| `POST` | `/counts` | Record a physical count |
+| `GET` | `/alerts` | Products below the minimum |
+| `GET` | `/labels?products=` | Labels PDF |
+| `GET` | `/ws` | Notices WebSocket |
 
-Cuerpo de `POST /movimientos`:
+Body of `POST /movements`:
 
 ```jsonc
 {
-  "producto_id": "…",
-  "sede_id": "…",
-  "tipo": "salida",
-  "cantidad": 2,
-  "nota": "cambio de rodamiento",
-  "clave_idempotencia": "a3f1c2e0-…"
+  "product_id": "…",
+  "site_id": "…",
+  "type": "out",
+  "quantity": -2,
+  "note": "bearing replacement",
+  "idempotency_key": "a3f1c2e0-…"
 }
 ```
 
-gRPC solo se usa para hablar con minivec, no para el cliente web.
+gRPC is only used to talk to minivec, not for the web client.
 
-## 10. Formas de registro
+## 10. Ways to record
 
-| Forma | Dónde sirve | Cómo funciona |
-|-------|-------------|---------------|
-| QR con celular | Oficinas, bodegas pequeñas | La cámara abre la URL del producto; el formulario ya trae el producto y la sede del usuario |
-| Kiosco con lector USB | Zonas sin celulares | El lector escribe el código como teclado; Enter pasa al campo de cantidad; Enter guarda |
-| Carnet + producto + cantidad | Kiosco compartido | Primero el carnet identifica al usuario, luego producto y cantidad |
+| Way | Where it helps | How it works |
+|-----|----------------|--------------|
+| QR with a phone | Offices, small warehouses | The camera opens the product's URL; the form already has the product and the user's site |
+| Kiosk with a USB scanner | Areas without phones | The scanner types the code like a keyboard; Enter moves to the quantity field; Enter saves |
+| Badge + product + quantity | Shared kiosk | First the badge identifies the user, then product and quantity |
 
-Requisitos del flujo de kiosco:
+Requirements of the kiosk flow:
 
-- Funciona solo con lector y teclado numérico.
-- Campo de foco automático, sin clics.
-- Confirmación visible y sonora al guardar.
-- Sesión del carnet que se cierra sola tras unos segundos sin actividad.
+- Works with only a scanner and a number pad.
+- Autofocused field, no clicks.
+- Visible and audible confirmation on save.
+- A badge session that ends by itself after a few seconds of inactivity.
 
-## 11. Búsqueda
+## 11. Search
 
-- **v1, `pg_trgm`**: tolera errores de escritura y coincidencias parciales en nombre, SKU y referencias. "gualla 2020" encuentra "guaya 2020"; "202089" encuentra la referencia que lo contiene.
-- Al crear un producto se buscan parecidos para **evitar duplicados** antes de guardar.
-- **Después, búsqueda híbrida**: `pg_trgm` para texto y referencias + embeddings (`pgvector`) para significado ("cinta para enmascarar" ≈ "cinta de papel"). Se combinan los puntajes.
-- **v2**: búsqueda por foto con embeddings de imagen.
+- **v1, `pg_trgm`**: tolerates typos and partial matches in name, SKU and references. "gualla 2020" finds "guaya 2020"; "202089" finds the reference that contains it.
+- When a product is created, similar ones are searched to **avoid duplicates** before saving.
+- **Later, hybrid search**: `pg_trgm` for text and references + embeddings (`pgvector`) for meaning ("masking tape" ≈ "paper tape"). The scores are combined.
+- **v2**: search by photo with image embeddings.
 
-## 12. Etiquetas
+## 12. Labels
 
-- Trazo genera por producto: **QR** (con la URL del producto) + **Code 128** (SKU) + texto legible.
-- Se generan en Go con `skip2/go-qrcode` y `boombuler/barcode`, y se arma un PDF para hojas adhesivas tamaño carta.
-- Si el producto ya trae código de barras del fabricante, se reutiliza.
-- Se reimprimen solo las etiquetas nuevas o dañadas.
-- Para zonas sucias (mantenimiento), etiquetas plastificadas.
-- Después: salida en ZPL para impresoras de etiquetas.
+- Trazo generates per product: **QR** (with the product's URL) + **Code 128** (SKU) + readable text.
+- They are generated in Go with `skip2/go-qrcode` and `boombuler/barcode`, and a PDF is built for letter-size sticker sheets.
+- If the product already has a manufacturer's barcode, it is reused.
+- Only new or damaged labels are reprinted.
+- For dirty areas (maintenance), laminated labels.
+- Later: ZPL output for label printers.
 
-## 13. Plan de avance
+## 13. Roadmap
 
-1. Migración inicial (tablas de la sección 6) y Docker Compose funcionando.
-2. Consultas de `productos` con sqlc.
-3. Productos de punta a punta: crear, listar, buscar, detalle (API + pantalla).
-4. Movimientos con transacción e idempotencia.
-5. Sedes, usuarios y permisos por sede.
-6. Registro por QR y kiosco.
-7. Alertas de stock mínimo y WebSocket.
-8. Etiquetas en PDF.
-9. Conteos físicos y reporte de diferencias.
+1. Initial migration (tables in section 6) and Docker Compose working.
+2. `products` queries with sqlc.
+3. Products end to end: create, list, search, detail (API + screen).
+4. Movements with a transaction and idempotency.
+5. Sites, users and per-site permissions.
+6. Recording by QR and kiosk.
+7. Minimum stock alerts and WebSocket.
+8. Labels in PDF.
+9. Physical counts and a differences report.
 
-Cada paso se divide en issues pequeños en GitHub, con una definición clara de "terminado".
+Each step is split into small GitHub issues, with a clear definition of "done".
 
-## 14. Decisiones
+## 14. Decisions
 
-| Decisión | Por qué |
-|----------|---------|
-| Go + React en monorepo | Más lento que Next.js solo, pero se elige para aprender Go a fondo y mejorar en React |
-| `net/http` estándar primero | Entender el nivel bajo antes de usar un router; `chi` si hace falta |
-| Monolito modular | Un solo despliegue y transacciones simples; los módulos quedan listos para separarse si algún día se necesita |
-| Movimientos como fuente de verdad | El stock siempre se puede reconstruir y explicar desde el historial |
-| Existencias por producto + sede | Una organización con varias sedes necesita saber qué hay en cada una; el catálogo es uno solo |
-| Atributos en `jsonb` con esquema por categoría | Cada tipo de producto pide campos distintos sin crear una tabla por tipo |
-| Clave de idempotencia por movimiento | Un reintento por mala señal no puede descontar dos veces |
-| Transferencia como salida + entrada en una transacción | Nunca queda stock "perdido" entre sedes |
-| `pg_trgm` antes que embeddings | Resuelve typos y referencias sin costo ni servicios extra |
-| Embeddings con modelo local | Evita pagar una API por cada búsqueda |
-| REST + WebSockets | REST es simple para CRUD; WebSockets avisa cambios de stock al instante |
-| gRPC solo hacia minivec | Comunicación entre servicios propios; el navegador sigue con REST |
-| PWA en lugar de app nativa | Una sola base de código; funciona en celulares, tablets y terminales industriales |
-| QR con URL, sin Bluetooth | La cámara abre la URL directo; Bluetooth no funciona en todos los navegadores |
-| Tres formas de registro | El diferenciador: registrar tiene que ser más fácil que no hacerlo |
-| Medidas desde los atributos, no desde el 3D | Las medidas de un escaneo no son confiables; las ingresadas sí |
-| El operario confirma lo que lee el OCR | El OCR se equivoca; un dato malo en inventario sale caro |
-| IMS, no WMS | Mantener el alcance enfocado en trazabilidad de consumibles |
-| Migraciones con `goose` | Un solo archivo por migración con su Up y su Down; sqlc lo lee directo y se puede correr con `go run` sin instalar nada |
-| Llaves foráneas compuestas con `org_id` | La base impide mezclar datos de dos organizaciones aunque el código tenga un error |
-| Correo único en todo Trazo | El login es solo correo + contraseña, sin "código de empresa". Una persona en dos empresas usa dos correos |
-| Contraseñas con bcrypt (costo 12) | Hash lento con sal incluida; en la base nunca queda la contraseña |
-| Sesiones en el servidor, no JWT | Logout y desactivar un usuario cortan el acceso al instante. En la base va solo el hash SHA-256 del token |
-| Cookie HttpOnly, Secure, SameSite=Lax | El JavaScript no puede leer el token y otros sitios no pueden mandar POST con la sesión |
-| Mismo error para correo inexistente y contraseña mala | No se puede averiguar qué correos tienen cuenta |
-| Límite de 5 logins fallidos por correo cada 15 min | Frena a quien prueba contraseñas. Vive en memoria; con varios servidores pasa a Postgres o Redis |
-| Header `X-Org-ID` solo con `TRAZO_MODO_DEV=true` | Sirve para desarrollar sin login y no deja un hueco en producción |
-| Usuarios se desactivan, no se borran | Sus movimientos siguen apuntando a ellos y el historial queda completo |
+| Decision | Why |
+|----------|-----|
+| Go + React in a monorepo | Slower than Next.js alone, but chosen to learn Go in depth and get better at React |
+| Standard `net/http` first | Understand the low level before using a router; `chi` if needed |
+| Modular monolith | A single deployment and simple transactions; the modules are ready to be split if that is ever needed |
+| Movements as the source of truth | The stock can always be rebuilt and explained from the history |
+| Stock levels per product + site | An organization with several sites needs to know what each one has; the catalog is a single one |
+| Attributes in `jsonb` with a schema per category | Each product type asks for different fields without a table per type |
+| Idempotency key per movement | A retry because of a bad signal cannot subtract twice |
+| Transfer as out + in in one transaction | Stock is never "lost" between sites |
+| `pg_trgm` before embeddings | Solves typos and references with no cost and no extra services |
+| Embeddings with a local model | Avoids paying an API for every search |
+| REST + WebSockets | REST is simple for CRUD; WebSockets announces stock changes at once |
+| gRPC only toward minivec | Communication between our own services; the browser keeps using REST |
+| PWA instead of a native app | A single codebase; it works on phones, tablets and industrial terminals |
+| QR with a URL, no Bluetooth | The camera opens the URL directly; Bluetooth does not work in every browser |
+| Three ways to record | The differentiator: recording has to be easier than not doing it |
+| Measurements from the attributes, not from the 3D | A scan's measurements are not reliable; the entered ones are |
+| The operator confirms what the OCR reads | OCR makes mistakes; bad data in an inventory is expensive |
+| IMS, not WMS | Keep the scope focused on consumables traceability |
+| Migrations with `goose` | A single file per migration with its Up and its Down; sqlc reads it directly and it runs with `go run` without installing anything |
+| Composite foreign keys with `org_id` | The database prevents mixing two organizations' data even if the code has a bug |
+| Email unique across all of Trazo | The login is just email + password, without a "company code". A person at two companies uses two emails |
+| Passwords with bcrypt (cost 12) | A slow hash with the salt inside; the database never holds the password |
+| Server-side sessions, not JWT | Logout and deactivating a user cut access at once. The database only holds the SHA-256 hash of the token |
+| HttpOnly, Secure, SameSite=Lax cookie | JavaScript cannot read the token and other sites cannot send a POST with the session |
+| Same error for an unknown email and a wrong password | Nobody can find out which emails have an account |
+| Limit of 5 failed logins per email every 15 min | Slows down whoever tries passwords. It lives in memory; with several servers it moves to Postgres or Redis |
+| `X-Org-ID` header only with `TRAZO_DEV_MODE=true` | Useful to develop without login and leaves no hole in production |
+| Users are deactivated, not deleted | Their movements keep pointing to them and the history stays complete |
+| Code, database, docs and commits in English | Anyone can read the repository; the product is aimed at more than one country |
+| UI in Spanish and English with react-i18next | The first customers speak Spanish, but the app is ready for others. Adding a language is adding a file |
+| The API answers errors with codes, not sentences | The same code serves every language; the frontend turns it into text in the user's language |
+| Migrations rewritten in English instead of a rename migration | There was no production database yet, and a rename migration would have left the Spanish DDL in the history forever |
 
-## 15. Pendientes e ideas por mejorar
+## 15. Open items and ideas
 
-- Dominio: `trazo.app` o `trazo.io` (por verificar).
-- Modelo de cobro: por sede, por usuario o por número de productos.
-- Roles más finos (por ejemplo, supervisor que aprueba ajustes).
-- Estado "en tránsito" en transferencias.
-- Modo offline con cola de movimientos.
-- Validación con usuarios reales antes de terminar v2.
-- Decidir si se permite stock negativo o se bloquea siempre.
-- Reportes de consumo por sede, por usuario y por periodo.
-- Sugerencia de compra según el consumo promedio.
+- Domain: `trazo.app` or `trazo.io` (to be checked).
+- Pricing model: per site, per user or per number of products.
+- Finer roles (for example, a supervisor who approves adjustments).
+- "In transit" status for transfers.
+- Offline mode with a queue of movements.
+- Validation with real users before finishing v2.
+- Decide whether negative stock is allowed or always blocked.
+- Consumption reports per site, per user and per period.
+- Purchase suggestions based on average consumption.
