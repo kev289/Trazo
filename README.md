@@ -51,7 +51,8 @@ trazo/
 │   ├── internal/
 │   │   ├── products/             # handler.go, service.go, repo.go
 │   │   ├── movements/            # stock in/out, transfers and history
-│   │   ├── sites/                # list of sites
+│   │   ├── categories/           # categories and their attribute templates
+│   │   ├── sites/                # sites: add, rename, deactivate
 │   │   ├── alerts/worker.go      # minimum stock check
 │   │   ├── auth/                 # sign-up, login, sessions and middleware
 │   │   ├── users/                # user management (admin only)
@@ -66,7 +67,7 @@ trazo/
 │       ├── i18n/                 # i18n setup and the es / en texts
 │       ├── lib/                  # HTTP client, error messages, number format
 │       ├── components/           # Dock, Logo, Layout, Field, LanguageSwitcher, loading and error states
-│       ├── features/             # auth, products, movements, sites, settings, scanner
+│       ├── features/             # auth, products, categories, movements, sites, settings, scanner
 │       ├── test/                 # Vitest setup and helpers (fake API)
 │       └── styles.css            # palette and styles
 └── docker-compose.yml            # Postgres with pg_trgm and pgvector
@@ -143,6 +144,15 @@ curl -b cookies.txt -X POST localhost:8080/movements \
   -d '{"product_id":"…","type":"out","quantity":2,"idempotency_key":"9b2f0c1e-7d4a-4c3b-a1e2-5f6d7c8b9a00"}'
 ```
 
+## Categories and sites
+
+- `GET /categories` lists the categories with their attribute template and how many products use each one. `POST`, `PUT /categories/{id}` and `DELETE /categories/{id}` are admin only.
+- A template is a list of fields: `{"key": "diameter_mm", "label": "Diameter", "type": "number", "unit": "mm", "required": true}`. Types: `number`, `text`, `option` (with `options`). Products of the category are validated against it.
+- A template change that would break a product that already uses the category answers `409 schema_breaks_products`, with how many products fail and why. A category in use cannot be deleted (`409 category_in_use`).
+- `POST /sites`, `PUT /sites/{id}`, `POST /sites/{id}/deactivate` and `/activate` are admin only. A site can be deactivated only when it is not the last active one, has no active users and has no stock. An inactive site takes no movements or new users (`409 site_inactive`), and `GET /sites` leaves it out unless `?include_inactive=true`.
+- In the app they live in Settings (admin): Settings › Categories and Settings › Sites. The product form asks for the attributes of the chosen category.
+- Lists and search use natural order: "Screw M6" comes before "Screw M10". A search ranks an exact SKU or barcode first, then products where the text is a whole token ("M6" in "Screw M6x20", but not in "Screw M60").
+
 ## Errors and translations
 
 Every API error has the same shape:
@@ -155,4 +165,4 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, multi-tenant login, user management, movements (in, out, adjustments, transfers and history) and the frontend (sign-in, sign-up, products, movements and settings) in Spanish and English. Next up: managing sites and categories, minimum stock alerts, labels and WebSockets.
+Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history) and the frontend (sign-in, sign-up, products, movements, categories, sites and settings) in Spanish and English. Next up: labels and scanning, minimum stock alerts and WebSockets.
