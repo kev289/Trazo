@@ -61,7 +61,7 @@ trazo/
 ├── web/
 │   └── src/
 │       ├── lib/api.ts            # cliente HTTP (fetch + errores de la API)
-│       ├── components/           # Layout, Campo, estados de carga y error
+│       ├── components/           # Dock, Logo, Layout, Campo, estados de carga y error
 │       ├── features/             # auth, productos, movimientos, escaner
 │       └── styles.css            # paleta y estilos
 └── docker-compose.yml            # Postgres con pg_trgm y pgvector

@@ -3,7 +3,7 @@
 
   Paleta:
     - Blanco: fondo y tarjetas (con borde negro fino).
-    - Negro: barra lateral, botones principales y logo.
+    - Negro: botones principales, ícono del dock y logo.
     - Turquesa: un solo acento para lo interactivo o activo (foco, enlace, menú actual).
     - Rojo y ámbar: solo para stock agotado o bajo el mínimo.
 */
@@ -124,13 +124,6 @@ a {
 
 .boton--principal:hover {
   background: #262626;
-}
-
-/* Botón sobre la barra negra. */
-.boton--claro {
-  background: transparent;
-  color: var(--blanco);
-  border-color: #525252;
 }
 
 .boton--ancho {
@@ -347,8 +340,9 @@ input[aria-invalid='true'] {
 
 .auth__logo {
   display: block;
-  width: 180px;
-  margin: 0 auto 1.5rem;
+  width: 200px;
+  margin: 0 auto 1rem;
+  color: var(--negro);
 }
 
 .auth__titulo {
@@ -362,74 +356,149 @@ input[aria-invalid='true'] {
   font-size: 0.9rem;
 }
 
-/* ---------- Marco de la app (barra lateral + contenido) ---------- */
-.app {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  min-height: 100vh;
+/* ---------- Marco de la app (dock + contenido) ---------- */
+.contenido {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 104px 2rem 2.5rem; /* arriba deja espacio para el dock */
 }
 
-.barra {
+/* ---------- Dock ---------- */
+/* Flota arriba al centro. La barra blanca mide siempre lo mismo; cuando un
+   ícono crece, sale por debajo de la barra (como el Dock de macOS, pero
+   hacia abajo porque este va arriba). */
+.dock {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  height: 58px;
+  padding: 7px 10px;
+  background: var(--blanco);
+  border: 1px solid var(--negro);
+  border-radius: 18px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.08);
+}
+
+.dock__logo {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+}
+
+.dock__logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dock__separador {
+  flex: none;
+  width: 1px;
+  height: 34px;
+  margin: 4px 3px 0;
+  background: var(--gris-linea);
+}
+
+/* --tam lo cambia Dock.tsx según la distancia al mouse. */
+.dock__item {
+  --tam: 42px;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tam);
+  height: var(--tam);
+  border-radius: 12px;
+  background: var(--gris-fondo);
+  color: var(--negro);
+  transition:
+    width 0.12s ease-out,
+    height 0.12s ease-out;
+}
+
+.dock__item:hover {
+  background: #ececec;
+}
+
+.dock__icono {
+  display: grid;
+}
+
+.dock__icono svg {
+  width: calc(var(--tam) * 0.52);
+  height: calc(var(--tam) * 0.52);
+}
+
+/* Punto turquesa bajo la sección actual. */
+.dock__item.active::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--turquesa);
+}
+
+/* Nombre de la sección: sale al pasar el mouse o con el foco del teclado. */
+.dock__nombre {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: var(--radio);
   background: var(--negro);
   color: var(--blanco);
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  padding: 1.5rem 1rem;
-  position: sticky;
-  top: 0;
-  height: 100vh;
-}
-
-.barra__logo {
-  width: 150px;
-}
-
-.barra__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.barra__nav a {
-  color: #d4d4d4;
-  text-decoration: none;
-  padding: 0.55rem 0.75rem;
-  border-radius: var(--radio);
-  border-left: 3px solid transparent;
-}
-
-.barra__nav a:hover {
-  color: var(--blanco);
-  background: #1c1c1c;
-}
-
-/* El menú actual: turquesa, el único acento. */
-.barra__nav a.active {
-  color: var(--blanco);
-  background: #1c1c1c;
-  border-left-color: var(--turquesa);
-}
-
-.barra__usuario {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.barra__nombre {
+  font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
 }
 
-.barra__detalle {
-  color: #a3a3a3;
-  font-size: 0.85rem;
+.dock__item:hover .dock__nombre,
+.dock__item:focus-visible .dock__nombre {
+  opacity: 1;
 }
 
-.contenido {
-  padding: 2rem;
-  min-width: 0; /* deja que las tablas anchas se desplacen dentro */
+/* ---------- Animación de entrada del logo ---------- */
+/* Los postes suben desde abajo; los estantes se animan en Logo.tsx. */
+.logo__poste {
+  transform-box: fill-box;
+  transform-origin: bottom;
+}
+
+.logo--entrada .logo__poste {
+  animation: subir 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes subir {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo--entrada .logo__poste,
+  .spinner {
+    animation: none;
+  }
+  .dock__item {
+    transition: none;
+  }
 }
 
 .encabezado {
@@ -498,41 +567,31 @@ input[aria-invalid='true'] {
 }
 
 @media (max-width: 760px) {
-  /* La barra lateral pasa a ser una franja arriba. */
-  .app {
-    grid-template-columns: 1fr;
+  /* En celular el dock baja al pie de la pantalla y no crece. */
+  .dock {
+    top: auto;
+    bottom: 12px;
+    gap: 4px;
+    height: 54px;
+    padding: 6px 8px;
+    max-width: calc(100% - 16px);
   }
 
-  .barra {
-    position: static;
-    height: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
+  .dock__logo,
+  .dock__separador--logo {
+    display: none;
   }
 
-  .barra__logo {
-    width: 96px;
+  .dock__item {
+    --tam: 40px !important;
   }
 
-  .barra__nav {
-    flex-direction: row;
-  }
-
-  .barra__usuario {
-    margin: 0 0 0 auto;
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .barra__detalle {
+  .dock__nombre {
     display: none;
   }
 
   .contenido {
-    padding: 1.25rem 1rem;
+    padding: 1.25rem 1rem 96px; /* abajo deja espacio para el dock */
   }
 
   .formulario__fila {
