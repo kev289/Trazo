@@ -1,10 +1,11 @@
 import { Outlet } from 'react-router'
-import { LiveStatus } from '../features/live/LiveStatus'
 import { useLiveUpdates } from '../features/live/useLiveUpdates'
 import { Dock } from './Dock'
+import { TopBar } from './TopBar'
 
 // Layout is the frame of the signed-in app: the floating dock on top (at the
-// bottom on phones) and each screen's content below (<Outlet />).
+// bottom on phones), the live sign, language and theme at the top right, and
+// each screen's content below (<Outlet />).
 export function Layout() {
   // One live connection for the whole signed-in app; it closes on logout,
   // when the Layout is no longer drawn.
@@ -12,7 +13,7 @@ export function Layout() {
   return (
     <div className="app">
       <Dock />
-      <LiveStatus status={live} />
+      <TopBar live={live} />
       <main className="content">
         <Outlet />
       </main>

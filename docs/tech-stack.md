@@ -62,7 +62,15 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | `BarcodeDetector` | Reads codes from the camera's video, where the browser has it | `features/scanner/detector.ts` |
 | `URL.createObjectURL` | A temporary address for the labels PDF in memory, so a link can open it | `features/labels/useObjectUrl.ts` |
 | `localStorage` | Remembers where to go after a scan (`trazo.scan.target`) | `features/scanner/scanTarget.ts` |
+| `localStorage` + `matchMedia('(prefers-color-scheme: dark)')` | Light or dark theme: follows the device until the person picks one with the toggle (`trazo.theme`), written as `data-theme` on `<html>` | `lib/theme.ts` (`useTheme`, with `useSyncExternalStore`), `components/TopBar.tsx` (the toggle), the inline script in `web/index.html` (applies it before the first paint), the two dark blocks in `src/styles.css` |
 | `WebSocket` | A connection that stays open, so the server can send events | `features/live/useLiveUpdates.ts` (live stock). Tests replace it with a fake class in `features/live/useLiveUpdates.test.tsx` |
+
+### Fonts
+
+| Font | What it is | Why Trazo uses it | Where |
+|------|------------|-------------------|-------|
+| **Space Grotesk** (SIL Open Font License) | Geometric sans serif | The logo's typeface; used for titles and numbers so the brand carries into the app | Loaded from Google Fonts in `web/index.html`; `--font-display` in `src/styles.css` (`h1`, `h2`, quantities) |
+| **Inter** (SIL Open Font License) | Sans serif made for screens | Clear at small sizes and on cheap tablets in a plant | Loaded from Google Fonts in `web/index.html`; `--font` in `src/styles.css`. Without the network both fall back to the system font, so the app still works offline |
 
 ### Build and test tools
 
@@ -71,7 +79,7 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | **Vite** 7 | Dev server and bundler | Fast reloads; the `/api` proxy means the session cookie works without CORS | `web/vite.config.ts` (`server.proxy` and the `test` section), `web/index.html` |
 | **@vitejs/plugin-react** | React support for Vite | JSX and fast refresh | `web/vite.config.ts` |
 | **TypeScript** 5 | Typed JavaScript | Types for the API responses and the translations | `web/tsconfig.json`; `npm run build` runs `tsc --noEmit` first, so tests are type-checked too |
-| **Vitest** 5 | Test runner built on Vite (same API as Jest: `describe`, `it`, `expect`, `vi`) | Reuses Vite's config, so tests understand the same imports and JSX | Config: `test` in `web/vite.config.ts`. Setup: `src/test/setup.ts`. Helpers (fake API with `vi.stubGlobal('fetch')`, providers, test data): `src/test/utils.tsx`. Tests live next to the code as `*.test.ts(x)`: `features/movements/MovementForm.test.tsx`, `features/movements/MovementHistory.test.tsx`, `features/movements/api.test.ts`, `features/products/ProductsPage.test.tsx`, `features/products/ProductFormPage.test.tsx`, `features/products/attributes.test.ts`, `features/categories/CategoryFormPage.test.tsx`, `features/categories/template.test.ts`, `features/sites/SitesPage.test.tsx`, `features/scanner/*.test.ts(x)`, `features/labels/LabelsPage.test.tsx`, `lib/idempotency.test.ts`. Run with `npm test` (or `npm run test:watch`) |
+| **Vitest** 5 | Test runner built on Vite (same API as Jest: `describe`, `it`, `expect`, `vi`) | Reuses Vite's config, so tests understand the same imports and JSX | Config: `test` in `web/vite.config.ts`. Setup: `src/test/setup.ts`. Helpers (fake API with `vi.stubGlobal('fetch')`, providers, test data): `src/test/utils.tsx`. Tests live next to the code as `*.test.ts(x)`: `features/movements/MovementForm.test.tsx`, `features/movements/MovementHistory.test.tsx`, `features/movements/api.test.ts`, `features/products/ProductsPage.test.tsx`, `features/products/ProductFormPage.test.tsx`, `features/products/attributes.test.ts`, `features/categories/CategoryFormPage.test.tsx`, `features/categories/template.test.ts`, `features/sites/SitesPage.test.tsx`, `features/scanner/*.test.ts(x)`, `features/labels/LabelsPage.test.tsx`, `features/home/HomePage.test.tsx`, `components/TopBar.test.tsx`, `lib/idempotency.test.ts`. Run with `npm test` (or `npm run test:watch`) |
 | **jsdom** | A browser simulated in Node | Components render without opening Chrome | `environment: 'jsdom'` in `web/vite.config.ts` |
 | **React Testing Library** (`@testing-library/react`, `@testing-library/dom`) | Renders components and finds elements the way a person does (by label, role, text) | Tests check behavior, not implementation details | `render` in `src/test/utils.tsx`; `screen`, `within`, `waitFor` in every `*.test.tsx` |
 | **@testing-library/user-event** | Simulates real typing, clicks and keys | The movements form is meant for a scanner and a keyboard, so the tests type the code and press Enter | `features/movements/*.test.tsx`, `features/products/ProductsPage.test.tsx` |
@@ -117,4 +125,4 @@ Redis Pub/Sub is the alternative if Trazo ever needs more than one database or a
 ### Not used (on purpose)
 
 - **Zustand** or another global store: there is no client-only state shared by many screens yet. Server data belongs to TanStack Query. It may come with the offline queue of movements.
-- **A CSS framework**: the styles are plain CSS with variables in `src/styles.css`.
+- **A CSS framework**: the styles are plain CSS with design tokens as variables in `src/styles.css` (see `docs/design-tokens.md`).

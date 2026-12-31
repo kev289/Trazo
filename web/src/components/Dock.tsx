@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink } from 'react-router'
 import { Logo } from './Logo'
-import { AlertsIcon, HomeIcon, MovementsIcon, ProductsIcon, ScanIcon, SettingsIcon } from './Icons'
+import { AlertsIcon, HomeIcon, LabelsIcon, MovementsIcon, ProductsIcon, ScanIcon, SettingsIcon } from './Icons'
 import { useAlerts } from '../features/alerts/api'
 
 // Navigation dock, like the macOS Dock but on top and floating.
@@ -42,6 +42,7 @@ export function Dock() {
     { path: '/products', label: t('nav.products'), icon: <ProductsIcon /> },
     { path: '/movements', label: t('nav.movements'), icon: <MovementsIcon /> },
     { path: '/scan', label: t('nav.scan'), icon: <ScanIcon /> },
+    { path: '/labels', label: t('nav.labels'), icon: <LabelsIcon /> },
     {
       path: '/alerts',
       label: t('nav.alerts'),
