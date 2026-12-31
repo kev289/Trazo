@@ -122,6 +122,12 @@ Redis Pub/Sub is the alternative if Trazo ever needs more than one database or a
 | Vitest component and unit tests | Next to each screen or module in `web/src/`, as `*.test.ts(x)` | `npm test` in `web/` | Nothing (fake API) |
 | End-to-end tests (browser) | `web/e2e/` when they are added (Playwright is not installed yet) | — | — |
 
+### Planned (not installed yet)
+
+| Library | What it is | Why Trazo will use it | Where it will go |
+|---------|------------|-----------------------|------------------|
+| `github.com/xuri/excelize/v2` | Reads and writes Excel files (`.xlsx`) in pure Go | Exporting the purchase list to Excel and reading the spreadsheet in the import wizard (roadmap step 2) | A new purchase list module and the import wizard in `api/internal/` |
+
 ### Not used (on purpose)
 
 - **Zustand** or another global store: there is no client-only state shared by many screens yet. Server data belongs to TanStack Query. It may come with the offline queue of movements.

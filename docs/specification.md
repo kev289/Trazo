@@ -38,12 +38,16 @@ The underlying problem is not the lack of a tool but that **people do not record
 - Maintenance areas (spare parts, fasteners, consumable tools), often spread across several sites.
 - Small businesses with supplies used every day (dental offices, barbershops, workshops).
 
+Maintenance areas are the first niche: the first features after v1 come from how they work (see the [roadmap](#13-roadmap)).
+
 Roles inside an organization:
 
 | Role | Can |
 |------|-----|
 | `admin` | See and manage every site, the catalog, users and reports |
 | `operator` | Record movements and check stock only at their own site |
+
+Step 6 of the roadmap splits these into admin, supervisor and technician.
 
 ## 3. What makes it different
 
@@ -66,11 +70,11 @@ Other points that set it apart from a spreadsheet:
 
 ## 4. Scope by version
 
-The three versions together make the full MVP. Then it is shown to customers, what they ask for is gathered and the next phases come from there. v1 can be shown informally as soon as it works, without waiting for the other two. The order in which everything ships, including the releases between these versions, is in the [roadmap](#13-roadmap).
+The three versions together make the full MVP. After them comes a phase 4 where Trazo fills in the organization's own formats (see the roadmap). The MVP is shown to customers, what they ask for is gathered and the next phases come from there. v1 can be shown informally as soon as it works, without waiting for the other two. The order in which everything ships, including the releases between these versions, is in the [roadmap](#13-roadmap).
 
 ### v1: inventory core (released in v0.1.0)
 
-Everything below shipped in v0.1.0 except physical counts, which are still pending.
+Everything below shipped in v0.1.0 except physical counts, which were not built yet and move to step 2 of the [roadmap](#13-roadmap).
 
 - Organizations and sites.
 - Users with a role and a site.
@@ -107,7 +111,7 @@ Everything below shipped in v0.1.0 except physical counts, which are still pendi
 
 - **WMS**: picking, packing, dispatch routes and outbound orders to customers. Trazo is an IMS: it says what there is, where, and who moved it.
 - Full WMS location logic (slotting, putaway rules, pick paths). Trazo only adds a location tree that says where each thing is: see [hierarchical locations](#hierarchical-locations).
-- Accounting, purchase orders and invoicing.
+- Accounting, purchase orders and invoicing. The purchase list in the roadmap is a list for whoever buys, not a purchase order.
 
 ## 6. Data model
 
@@ -410,23 +414,49 @@ The v1 core, released on 2026-12-31:
 - [x] Recording by QR and kiosk.
 - [x] Minimum stock alerts and WebSocket.
 - [x] Labels in PDF.
-- [ ] Physical counts and a differences report (still pending).
+- [ ] Physical counts and a differences report (not built yet; moved to step 2 below).
 
 ### Next, in this order
 
 Each step ships as the next minor version (v0.2.0, v0.3.0, …). v1.0.0 is the MVP deployed with a real customer.
 
-1. **v0.2.0, visual design.** A design system (tokens as CSS variables, base components) and the screens redesigned on it. The design direction comes from Kevin; the logic stays in hooks so the screens can change without touching it.
-2. **Security hardening.**
+The order comes from discovery conversations about how the maintenance and administrative areas of mid-size companies work today:
+
+- The day starts by reading chat messages to find out what is pending, what is damaged and what has to be bought.
+- Goods received are typed into a spreadsheet, and counting a whole warehouse can take an entire shift.
+- Every spare part is critical: without a given oil or cable a machine stops.
+- Machines need a maintenance record for audits.
+- Managers need reports to decide what to buy and to plan the budget.
+
+Maintenance is the first niche. Inside, the product stays generic, so the same features serve other areas and businesses later.
+
+1. **v0.2.0, visual design.** A design system (tokens as CSS variables, base components) and the screens redesigned on it. The design direction comes from Kevin; the logic stays in hooks so the screens can change without touching it. The tokens, dark mode and home screen are done; still to do: a site selector, a side panel to record a movement, a full-screen kiosk mode and filters on Products (in progress on its own branch).
+2. **Purchase list, Excel import and physical counts.**
+   - **Purchase list.** Built from the stock alerts: each product gets a target stock, and the list suggests what is needed to reach it. The list can be edited before it is used, is grouped by supplier (products already have a `supplier` field) and exports to Excel (`excelize`), CSV or a PDF ticket. When the goods arrive, marking the list as received creates the stock in movements automatically. It is a list for whoever buys, not a purchase order: no approvals, supplier prices or invoices (see [out of scope](#5-out-of-scope)).
+   - **Excel import with an onboarding wizard.** Most customers start from a spreadsheet. The wizard takes the file, maps its columns to Trazo's fields (code, name, category, site, location, quantity, minimum, supplier), shows the rows that fail and creates the products with their opening stock as movements.
+   - **Physical counts, cyclic and full.** The item still pending from v1. A cyclic count covers part of a site (a rack or a category, for example) on a schedule; a full count covers the whole site. Trazo compares what was counted with what it has, shows the differences per site, and confirming the count creates the adjustment movements for the variance.
+3. **Security hardening.**
    - Rate limit per IP, with the counters stored in Postgres so it works with several copies of the API (the login limit moves there too).
    - CSRF protection by checking the `Origin` header on every request that changes data.
    - Sessions with an idle timeout and renewal, revoked when the password changes, plus "sign out everywhere".
    - Security headers: CSP, HSTS and `X-Frame-Options`.
    - A sign-in audit log (who, when, from where, success or failure).
    - Later: TOTP two-factor sign-in and password reset by email.
-3. **Hierarchical locations.** The location tree described below.
-4. **v2, assisted recording** (section 4).
-5. **v3, 3D viewer and comments** (section 4).
+4. **Hierarchical locations.** The location tree described below.
+5. **Assets, tool loans and maintenance kits.**
+   - **Assets with a maintenance record.** Machines and other equipment are registered as assets, each with a minimal maintenance record built from a template the organization configures. The base information is typed in once; after that, Trazo fills in each intervention from the stock outs recorded against the asset, with a description, a status and the signature of the person responsible. The default template starts from public equipment record formats, not from any company's internal documents.
+   - **Where it was used.** A stock out can say what it was used on. What that is depends on the organization and is configurable: a machine, an area or a service.
+   - **Tool loans.** Tools are lent and returned instead of consumed: who has each one, since when, and what has not come back.
+   - **Maintenance kits.** A kit is the list of parts a job needs, a bill of materials per job that usually comes from the machine's manual. Trazo shows whether the whole kit is in stock before the job, and one scan deducts every part of it.
+6. **Roles, daily board, budget and the manager's dashboard.**
+   - **Roles per level**: admin, supervisor and technician (today's `operator`), each with its own permissions.
+   - **Daily board**: one screen with what is pending, what is damaged and what has to be bought, so the day no longer starts by reading chat messages.
+   - **Cost and budget per area**: products get a unit cost, and the stock outs add up the spend of each area against a budget the manager sets.
+   - **Manager's dashboard** with simple spend KPIs: spend per month, per area and per machine, the most consumed products and what is out of stock.
+7. **Mobile.** A lightweight PWA for phones on mobile data: small pages and few requests. Later, an offline queue of movements that is sent when the signal comes back.
+8. **v2, assisted recording** (section 4): box scanning, search by photo and damage reports.
+9. **v3, 3D viewer and comments** (section 4).
+10. **Phase 4, formats filled in by Trazo.** Many areas have to hand in fixed formats, such as audit sheets and maintenance records. The organization uploads its format once, an AI model proposes how its fields map to Trazo's data, and a person confirms the mapping. From then on Trazo fills in the format deterministically, without AI: it never invents a value, it marks the fields it has no data for, and the signature stays a person's. The model is called through an API only for the mapping.
 
 Each step is split into small GitHub issues, with a clear definition of "done".
 
@@ -524,10 +554,9 @@ To decide when the step starts:
 
 - Domain: `trazo.app` or `trazo.io` (to be checked).
 - Pricing model: per site, per user or per number of products.
-- Finer roles (for example, a supervisor who approves adjustments).
+- Whether a supervisor has to approve adjustments (roles per level are step 6 of the roadmap).
 - "In transit" status for transfers.
-- Offline mode with a queue of movements.
 - Validation with real users before finishing v2.
 - Decide whether negative stock is allowed or always blocked.
-- Consumption reports per site, per user and per period.
-- Purchase suggestions based on average consumption.
+- Consumption reports per user and per period, beyond the manager's dashboard of step 6.
+- Purchase suggestions based on average consumption, on top of the purchase list's target stock.
