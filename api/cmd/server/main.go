@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 	"github.com/kev289/trazo/api/internal/products"
+	"github.com/kev289/trazo/api/internal/realtime"
 	"github.com/kev289/trazo/api/internal/sites"
 	"github.com/kev289/trazo/api/internal/users"
 )
@@ -67,7 +69,14 @@ func main() {
 	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
 	sites.NewHandler(sites.NewService(sites.NewRepo(pool))).Register(protected)
 	categories.NewHandler(categories.NewService(categories.NewRepo(pool))).Register(protected)
-	movements.NewHandler(movements.NewService(movements.NewRepo(pool))).Register(protected)
+	// Realtime: movements publish "stock.changed" to the hub, and GET /ws
+	// delivers it to the open screens of the same organization.
+	hub := realtime.NewHub(realtime.DefaultBufferSize)
+	movementsSvc := movements.NewService(movements.NewRepo(pool))
+	movementsSvc.PublishTo(hub)
+	movements.NewHandler(movementsSvc).Register(protected)
+	appURL, _ := url.Parse(cfg.AppURL) // already validated by config.Load
+	realtime.NewHandler(hub, realtime.Options{OriginPatterns: []string{appURL.Host}}).Register(protected)
 	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
 
 	// "/" catches everything that did not match a more specific public route.
@@ -81,6 +90,9 @@ func main() {
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	// Shutdown does not wait for WebSockets: closing the hub tells each open
+	// screen "going away", and they reconnect to the new server.
+	srv.RegisterOnShutdown(hub.Close)
 
 	go func() {
 		log.Printf("trazo api listening on :%s", cfg.Port)

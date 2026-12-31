@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/boombuler/barcode v1.2.0
+	github.com/coder/websocket v1.8.15
 	github.com/go-pdf/fpdf v0.9.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.14.1
