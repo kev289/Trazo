@@ -14,3 +14,8 @@ export function formatNumber(n: number) {
 export function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString(LOCALES[currentLanguage()], { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+// formatTime shows only the time ("10:20 a. m.").
+export function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString(LOCALES[currentLanguage()], { timeStyle: 'short' })
+}

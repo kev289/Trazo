@@ -68,6 +68,11 @@ export const es = {
     noMovements: 'Todavía no hay movimientos.',
   },
   kiosk: {
+    options: 'Opciones del kiosco',
+    today: 'Movimientos de hoy',
+    todayLoading: 'Cargando movimientos…',
+    todayEmpty: 'Todavía no hay movimientos hoy.',
+    todayMore: 'Se muestran los {{count}} más recientes.',
     title: 'Kiosco · {{site}}',
     titleNoSite: 'Kiosco',
     fullscreen: 'Pantalla completa',

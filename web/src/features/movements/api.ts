@@ -67,6 +67,7 @@ export type HistoryFilter = {
   from?: string // RFC 3339
   to?: string // RFC 3339, exclusive
   page: number
+  limit?: number // HISTORY_PAGE_SIZE if not given; the API allows up to 100
 }
 
 export const HISTORY_PAGE_SIZE = 20
@@ -76,11 +77,11 @@ export const movementKeys = {
   history: (filter: HistoryFilter) => ['movements', 'history', filter] as const,
 }
 
-export function useHistory(filter: HistoryFilter) {
+export function useHistory(filter: HistoryFilter, { enabled = true } = {}) {
   return useQuery({
     queryKey: movementKeys.history(filter),
     queryFn: () => {
-      const params = new URLSearchParams({ page: String(filter.page), limit: String(HISTORY_PAGE_SIZE) })
+      const params = new URLSearchParams({ page: String(filter.page), limit: String(filter.limit ?? HISTORY_PAGE_SIZE) })
       if (filter.productId) params.set('product_id', filter.productId)
       if (filter.siteId) params.set('site_id', filter.siteId)
       if (filter.from) params.set('from', filter.from)
@@ -88,6 +89,7 @@ export function useHistory(filter: HistoryFilter) {
       return api<History>(`/movements?${params}`)
     },
     placeholderData: keepPreviousData,
+    enabled,
   })
 }
 

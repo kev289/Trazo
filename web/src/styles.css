@@ -135,7 +135,7 @@
   --text-lg: 1.25rem; /* 20 px: subtitles, the home search */
   --text-xl: 1.625rem; /* 26 px: section titles, quantities in a list */
   --text-2xl: clamp(1.875rem, 3.4vw, 2.5rem); /* 30-40 px: page titles */
-  --text-kiosk: clamp(1.75rem, 3.4vw, 2.5rem); /* product name in the kiosk */
+  --text-kiosk: clamp(2.25rem, 3.6vw, 3.25rem); /* product name in the kiosk */
   --text-num: clamp(5.25rem, 11vw, 8.25rem); /* 84-132 px: stock in the kiosk */
 
   /* Radii. */
@@ -150,8 +150,8 @@
   --spacing-input: 52px;
   --spacing-field: 56px;
   --spacing-search: 72px;
-  --spacing-kiosk-input: 88px;
-  --spacing-kiosk: 128px; /* the kiosk's Entry and Exit buttons */
+  --spacing-kiosk-input: 112px;
+  --spacing-kiosk: 160px; /* the kiosk's Entry and Exit buttons */
 
   /* Breakpoints of the layout: phones (md), tablets (lg), narrow laptops (xl). */
   --breakpoint-md: 47.5rem; /* 760 px */

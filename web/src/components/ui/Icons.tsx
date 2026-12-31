@@ -120,6 +120,14 @@ export const MinusIcon = () => (
   </Icon>
 )
 
+export const MoreIcon = () => (
+  <Icon>
+    <circle cx="12" cy="5" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="19" r="1.4" fill="currentColor" />
+  </Icon>
+)
+
 export const KioskIcon = () => (
   <Icon>
     <rect x="5" y="2" width="14" height="20" rx="2" />
