@@ -66,6 +66,11 @@ export const en: Translations = {
     noMovements: 'No movements yet.',
   },
   kiosk: {
+    options: 'Kiosk options',
+    today: 'Today’s movements',
+    todayLoading: 'Loading movements…',
+    todayEmpty: 'No movements today yet.',
+    todayMore: 'Showing the {{count}} most recent.',
     title: 'Kiosk · {{site}}',
     titleNoSite: 'Kiosk',
     fullscreen: 'Full screen',
