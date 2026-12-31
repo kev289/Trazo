@@ -1,63 +1,63 @@
--- Consultas del módulo auth: registro de empresa, login y sesiones.
+-- Queries for the auth module: company sign-up, login and sessions.
 --
--- Ninguna consulta devuelve contrasena_hash salvo ObtenerCredenciales, que es
--- la única que lo necesita (para comparar en el login).
+-- No query returns password_hash except GetCredentials, the only one that
+-- needs it (to compare at login).
 
--- name: CrearOrganizacion :one
-INSERT INTO organizaciones (nombre)
-VALUES (@nombre)
+-- name: CreateOrganization :one
+INSERT INTO organizations (name)
+VALUES (@name)
 RETURNING *;
 
--- name: CrearSede :one
-INSERT INTO sedes (org_id, nombre)
-VALUES (@org_id, @nombre)
+-- name: CreateSite :one
+INSERT INTO sites (org_id, name)
+VALUES (@org_id, @name)
 RETURNING *;
 
--- La usan el registro (primer admin) y la gestión de usuarios.
--- name: CrearUsuario :one
-INSERT INTO usuarios (org_id, sede_id, nombre, carnet, rol, correo, contrasena_hash)
-VALUES (@org_id, @sede_id, @nombre, @carnet, @rol, @correo, @contrasena_hash)
-RETURNING id, org_id, sede_id, nombre, carnet, rol, correo, activo, creado_en;
+-- Used by sign-up (first admin) and by user management.
+-- name: CreateUser :one
+INSERT INTO users (org_id, site_id, name, badge, role, email, password_hash)
+VALUES (@org_id, @site_id, @name, @badge, @role, @email, @password_hash)
+RETURNING id, org_id, site_id, name, badge, role, email, active, created_at;
 
--- Login: busca por correo en todas las organizaciones (el correo es único en
--- todo Trazo).
--- name: ObtenerCredenciales :one
-SELECT id, org_id, contrasena_hash, activo
-FROM usuarios
-WHERE correo = @correo;
+-- Login: looks up the email across all organizations (the email is unique in
+-- all of Trazo).
+-- name: GetCredentials :one
+SELECT id, org_id, password_hash, active
+FROM users
+WHERE email = @email;
 
--- name: CrearSesion :exec
-INSERT INTO sesiones (token_hash, org_id, usuario_id, expira_en)
-VALUES (@token_hash, @org_id, @usuario_id, @expira_en);
+-- name: CreateSession :exec
+INSERT INTO sessions (token_hash, org_id, user_id, expires_at)
+VALUES (@token_hash, @org_id, @user_id, @expires_at);
 
--- La usa el middleware en cada petición. Una sesión vencida o de un usuario
--- desactivado no devuelve nada, así que cuenta como "no hay sesión".
--- name: ObtenerSesion :one
-SELECT s.usuario_id, s.org_id, u.rol, u.sede_id
-FROM sesiones s
-JOIN usuarios u ON u.org_id = s.org_id AND u.id = s.usuario_id
+-- Used by the middleware on every request. An expired session, or one of a
+-- deactivated user, returns nothing, so it counts as "no session".
+-- name: GetSession :one
+SELECT s.user_id, s.org_id, u.role, u.site_id
+FROM sessions s
+JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
 WHERE s.token_hash = @token_hash
-  AND s.expira_en > now()
-  AND u.activo;
+  AND s.expires_at > now()
+  AND u.active;
 
--- name: BorrarSesion :exec
-DELETE FROM sesiones
+-- name: DeleteSession :exec
+DELETE FROM sessions
 WHERE token_hash = @token_hash;
 
--- name: BorrarSesionesVencidas :exec
-DELETE FROM sesiones
-WHERE expira_en <= now();
+-- name: DeleteExpiredSessions :exec
+DELETE FROM sessions
+WHERE expires_at <= now();
 
--- name: BorrarSesionesDeUsuario :exec
-DELETE FROM sesiones
-WHERE org_id = @org_id AND usuario_id = @usuario_id;
+-- name: DeleteUserSessions :exec
+DELETE FROM sessions
+WHERE org_id = @org_id AND user_id = @user_id;
 
--- GET /me: el usuario con el nombre de su organización y de su sede.
--- name: ObtenerPerfil :one
-SELECT u.id, u.nombre, u.correo, u.rol, u.sede_id,
-       o.id AS org_id, o.nombre AS org_nombre,
-       s.nombre AS sede_nombre
-FROM usuarios u
-JOIN organizaciones o ON o.id = u.org_id
-LEFT JOIN sedes s ON s.org_id = u.org_id AND s.id = u.sede_id
-WHERE u.org_id = @org_id AND u.id = @usuario_id;
+-- GET /me: the user with the name of their organization and site.
+-- name: GetProfile :one
+SELECT u.id, u.name, u.email, u.role, u.site_id,
+       o.id AS org_id, o.name AS org_name,
+       s.name AS site_name
+FROM users u
+JOIN organizations o ON o.id = u.org_id
+LEFT JOIN sites s ON s.org_id = u.org_id AND s.id = u.site_id
+WHERE u.org_id = @org_id AND u.id = @user_id;

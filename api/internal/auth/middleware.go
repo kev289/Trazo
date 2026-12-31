@@ -11,120 +11,119 @@ import (
 	"github.com/kev289/trazo/api/internal/platform/httpjson"
 )
 
-// nombreCookie es el nombre de la cookie de sesión.
-const nombreCookie = "trazo_sesion"
+// cookieName is the name of the session cookie.
+const cookieName = "trazo_session"
 
-// cookies arma la cookie de sesión siempre igual en el login, el registro y el
-// logout.
+// cookies builds the session cookie the same way at login, sign-up and logout.
 type cookies struct {
-	segura bool // Secure: solo viaja por HTTPS. Apagada solo en modo dev.
+	secure bool // Secure: only travels over HTTPS. Off only in dev mode.
 }
 
-// poner guarda el token en el navegador.
-//   - HttpOnly: el JavaScript de la página no la puede leer. Si alguien logra
-//     meter un script en la página (XSS), igual no se puede robar el token.
-//   - Secure: el navegador solo la manda por HTTPS.
-//   - SameSite=Lax: el navegador no la manda en peticiones POST que vienen de
-//     otros sitios. Eso frena el CSRF (una página ajena que hace que tu
-//     navegador mande un POST a Trazo con tu sesión).
-func (c cookies) poner(w http.ResponseWriter, token string, duracion time.Duration) {
+// set stores the token in the browser.
+//   - HttpOnly: the page's JavaScript cannot read it. If someone manages to
+//     inject a script into the page (XSS), the token still cannot be stolen.
+//   - Secure: the browser only sends it over HTTPS.
+//   - SameSite=Lax: the browser does not send it on POST requests that come
+//     from other sites. That stops CSRF (a foreign page that makes your
+//     browser send a POST to Trazo with your session).
+func (c cookies) set(w http.ResponseWriter, token string, duration time.Duration) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     nombreCookie,
+		Name:     cookieName,
 		Value:    token,
 		Path:     "/",
-		MaxAge:   int(duracion.Seconds()),
+		MaxAge:   int(duration.Seconds()),
 		HttpOnly: true,
-		Secure:   c.segura,
+		Secure:   c.secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
 
-// borrar le dice al navegador que bote la cookie (MaxAge negativo).
-func (c cookies) borrar(w http.ResponseWriter) {
+// clear tells the browser to drop the cookie (negative MaxAge).
+func (c cookies) clear(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     nombreCookie,
+		Name:     cookieName,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   c.segura,
+		Secure:   c.secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
 
-// tokenDe lee el token de la cookie; "" si no hay.
-func tokenDe(r *http.Request) string {
-	c, err := r.Cookie(nombreCookie)
+// tokenFrom reads the token from the cookie; "" if there is none.
+func tokenFrom(r *http.Request) string {
+	c, err := r.Cookie(cookieName)
 	if err != nil {
 		return ""
 	}
 	return c.Value
 }
 
-// Middleware protege las rutas que necesitan sesión.
+// Middleware protects the routes that need a session.
 type Middleware struct {
 	svc     *Service
-	modoDev bool
+	devMode bool
 }
 
-// NewMiddleware arma el middleware. modoDev = true acepta el header X-Org-ID
-// en peticiones sin sesión (solo para desarrollar; ver config.ModoDev).
-func NewMiddleware(svc *Service, modoDev bool) *Middleware {
-	return &Middleware{svc: svc, modoDev: modoDev}
+// NewMiddleware builds the middleware. devMode = true accepts the X-Org-ID
+// header on requests without a session (for development only; see config.DevMode).
+func NewMiddleware(svc *Service, devMode bool) *Middleware {
+	return &Middleware{svc: svc, devMode: devMode}
 }
 
-// Requerir envuelve un handler: solo deja pasar peticiones con sesión válida y
-// mete la Sesion en el context. Sin sesión responde 401.
+// Require wraps a handler: it only lets through requests with a valid session
+// and puts the Session in the context. Without a session it responds 401.
 //
-// Un middleware en Go es solo una función que recibe un http.Handler y
-// devuelve otro que hace algo antes (o después) de llamar al original.
-func (m *Middleware) Requerir(next http.Handler) http.Handler {
+// A middleware in Go is just a function that receives an http.Handler and
+// returns another one that does something before (or after) calling the original.
+func (m *Middleware) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token := tokenDe(r); token != "" {
-			sesion, err := m.svc.SesionDeToken(r.Context(), token)
+		if token := tokenFrom(r); token != "" {
+			session, err := m.svc.SessionFromToken(r.Context(), token)
 			switch {
 			case err == nil:
-				// r.WithContext crea una copia de la petición con el context
-				// nuevo; los handlers de más adelante la reciben con la sesión.
-				next.ServeHTTP(w, r.WithContext(ConSesion(r.Context(), sesion)))
+				// r.WithContext makes a copy of the request with the new
+				// context; the handlers further on receive it with the session.
+				next.ServeHTTP(w, r.WithContext(WithSession(r.Context(), session)))
 				return
-			case !errors.Is(err, errSesionInvalida):
-				log.Printf("auth: leyendo sesión: %v", err)
-				httpjson.WriteError(w, http.StatusInternalServerError, "error_interno", "algo salió mal, intenta de nuevo")
+			case !errors.Is(err, errInvalidSession):
+				log.Printf("auth: reading session: %v", err)
+				httpjson.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong, try again")
 				return
 			}
-			// Token vencido o falso: sigue abajo como si no hubiera sesión.
+			// Expired or fake token: carry on below as if there were no session.
 		}
 
-		// Modo desarrollo: el header provisional de antes del login. En
-		// producción modoDev es false y este bloque nunca corre.
-		if m.modoDev {
+		// Dev mode: the temporary header from before login existed. In
+		// production devMode is false and this block never runs.
+		if m.devMode {
 			if orgID, err := uuid.Parse(r.Header.Get("X-Org-ID")); err == nil {
-				next.ServeHTTP(w, r.WithContext(ConSesion(r.Context(), Sesion{OrgID: orgID})))
+				next.ServeHTTP(w, r.WithContext(WithSession(r.Context(), Session{OrgID: orgID})))
 				return
 			}
 		}
 
-		httpjson.WriteError(w, http.StatusUnauthorized, "sin_sesion", "inicia sesión para continuar")
+		httpjson.WriteError(w, http.StatusUnauthorized, "no_session", "sign in to continue")
 	})
 }
 
-// SoloRol deja pasar solo a usuarios con ese rol; a los demás les responde 403.
-// Va dentro de Requerir: para cuando corre, la sesión ya está en el context.
+// RequireRole only lets through users with that role; everyone else gets 403.
+// It goes inside Require: by the time it runs, the session is already in the context.
 //
-//	mux.HandleFunc("GET /usuarios", auth.SoloRol(auth.RolAdmin, h.listar))
+//	mux.HandleFunc("GET /users", auth.RequireRole(auth.RoleAdmin, h.list))
 //
-// 401 = "no sé quién eres" (falta sesión). 403 = "sé quién eres, pero no
-// puedes hacer esto".
-func SoloRol(rol string, next http.HandlerFunc) http.HandlerFunc {
+// 401 = "I don't know who you are" (no session). 403 = "I know who you are,
+// but you cannot do this".
+func RequireRole(role string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s, ok := SesionDe(r.Context())
-		if !ok || s.UsuarioID == uuid.Nil {
-			httpjson.WriteError(w, http.StatusUnauthorized, "sin_sesion", "inicia sesión para continuar")
+		s, ok := SessionFrom(r.Context())
+		if !ok || s.UserID == uuid.Nil {
+			httpjson.WriteError(w, http.StatusUnauthorized, "no_session", "sign in to continue")
 			return
 		}
-		if s.Rol != rol {
-			httpjson.WriteError(w, http.StatusForbidden, "sin_permiso", "tu rol no permite esta acción")
+		if s.Role != role {
+			httpjson.WriteError(w, http.StatusForbidden, "forbidden", "your role does not allow this action")
 			return
 		}
 		next(w, r)

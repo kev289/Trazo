@@ -1,6 +1,6 @@
-// Punto de entrada de la API de Trazo.
-// Lee la configuración, se conecta a Postgres, arma los módulos y levanta el
-// servidor HTTP con timeouts.
+// Entry point of the Trazo API.
+// It reads the configuration, connects to Postgres, wires the modules and
+// starts the HTTP server with timeouts.
 package main
 
 import (
@@ -17,8 +17,8 @@ import (
 	"github.com/kev289/trazo/api/internal/platform/config"
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
-	"github.com/kev289/trazo/api/internal/productos"
-	"github.com/kev289/trazo/api/internal/usuarios"
+	"github.com/kev289/trazo/api/internal/products"
+	"github.com/kev289/trazo/api/internal/users"
 )
 
 func main() {
@@ -27,7 +27,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// ctx se cancela con Ctrl+C (SIGINT) o cuando el sistema pide apagar (SIGTERM).
+	// ctx is canceled with Ctrl+C (SIGINT) or when the system asks to shut down (SIGTERM).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -38,34 +38,34 @@ func main() {
 	defer pool.Close()
 	queries := sqlcdb.New(pool)
 
-	// Dos muxes:
-	//   - mux (público): rutas que no piden sesión, como /health y el login.
-	//   - protegido: todo lo demás. Se monta en "/" envuelto en el middleware
-	//     de auth, así que cualquier ruta que no sea pública exige sesión.
-	//     Una ruta nueva va en "protegido" a menos que de verdad deba ser pública.
+	// Two muxes:
+	//   - mux (public): routes that need no session, such as /health and login.
+	//   - protected: everything else. It is mounted on "/" wrapped in the auth
+	//     middleware, so any route that is not public requires a session.
+	//     A new route goes in "protected" unless it truly must be public.
 	mux := http.NewServeMux()
-	protegido := http.NewServeMux()
+	protected := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	if cfg.ModoDev {
-		log.Println("AVISO: TRAZO_MODO_DEV=true. Se acepta X-Org-ID sin sesión y la cookie va sin Secure. No usar en producción.")
+	if cfg.DevMode {
+		log.Println("WARNING: TRAZO_DEV_MODE=true. X-Org-ID is accepted without a session and the cookie goes without Secure. Do not use in production.")
 	}
 
-	// Cada módulo se arma de abajo hacia arriba: repo -> service -> handler.
-	// main es el único que conoce las tres piezas y las conecta.
+	// Each module is wired bottom-up: repo -> service -> handler.
+	// main is the only one that knows the three pieces and connects them.
 	authSvc := auth.NewService(auth.NewRepo(pool))
-	auth.NewHandler(authSvc, !cfg.ModoDev).Registrar(mux, protegido)
-	usuarios.NewHandler(usuarios.NewService(usuarios.NewRepo(pool))).Registrar(protegido)
-	productos.NewHandler(productos.NewService(productos.NewRepo(queries))).Registrar(protegido)
+	auth.NewHandler(authSvc, !cfg.DevMode).Register(mux, protected)
+	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
+	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
 
-	// TODO: registrar aquí movimientos y sedes, en el mux protegido.
+	// TODO: register movements and sites here, on the protected mux.
 
-	// "/" atrapa todo lo que no coincidió con una ruta pública más específica.
-	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.ModoDev).Requerir(protegido))
+	// "/" catches everything that did not match a more specific public route.
+	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.DevMode).Require(protected))
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -77,18 +77,18 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("trazo api escuchando en :%s", cfg.Port)
+		log.Printf("trazo api listening on :%s", cfg.Port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("error del servidor: %v", err)
+			log.Fatalf("server error: %v", err)
 		}
 	}()
 
 	<-ctx.Done()
-	log.Println("apagando servidor...")
+	log.Println("shutting down server...")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("error al apagar: %v", err)
+		log.Printf("error while shutting down: %v", err)
 	}
 }

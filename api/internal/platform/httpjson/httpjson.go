@@ -1,5 +1,5 @@
-// Package httpjson tiene ayudas para leer y escribir JSON en los handlers.
-// Lo comparten todos los módulos para que las respuestas tengan la misma forma.
+// Package httpjson has helpers to read and write JSON in the handlers.
+// Every module shares it so responses have the same shape.
 package httpjson
 
 import (
@@ -11,51 +11,53 @@ import (
 	"net/http"
 )
 
-// tamanoMaximoCuerpo limita el cuerpo de una petición a 1 MB para que nadie
-// pueda mandar un JSON gigante y llenar la memoria del servidor.
-const tamanoMaximoCuerpo = 1 << 20
+// maxBodySize limits a request body to 1 MB so nobody can send a huge JSON
+// and fill the server's memory.
+const maxBodySize = 1 << 20
 
-// Error es la forma de todas las respuestas de error de la API:
+// Error is the shape of every error response of the API:
 //
-//	{"codigo": "sku_repetido", "mensaje": "ya existe un producto con ese SKU"}
+//	{"code": "duplicate_sku", "message": "a product with that SKU already exists"}
 //
-// "codigo" es fijo y lo puede leer el frontend; "mensaje" es para personas.
-// "detalles" lista los campos inválidos cuando el error es de validación.
+// "code" is fixed and the frontend can read it (it translates it with i18n);
+// "message" is for people reading logs or the raw API. "details" lists the
+// invalid fields when the error is a validation one, each with a problem code
+// ({"sku": "required"}) that the frontend also translates.
 type Error struct {
-	Codigo   string            `json:"codigo"`
-	Mensaje  string            `json:"mensaje"`
-	Detalles map[string]string `json:"detalles,omitempty"`
+	Code    string            `json:"code"`
+	Message string            `json:"message"`
+	Details map[string]string `json:"details,omitempty"`
 }
 
-// Write responde con el código de estado y el valor convertido a JSON.
+// Write responds with the status code and the value turned into JSON.
 func Write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		// Ya mandamos el código de estado, así que solo queda dejarlo en el log.
-		log.Printf("httpjson: escribiendo respuesta: %v", err)
+		// The status code was already sent, so all that is left is the log.
+		log.Printf("httpjson: writing response: %v", err)
 	}
 }
 
-// WriteError responde un error con la forma de Error.
-func WriteError(w http.ResponseWriter, status int, codigo, mensaje string) {
-	Write(w, status, Error{Codigo: codigo, Mensaje: mensaje})
+// WriteError responds with an error shaped like Error.
+func WriteError(w http.ResponseWriter, status int, code, message string) {
+	Write(w, status, Error{Code: code, Message: message})
 }
 
-// Decode lee el cuerpo JSON de la petición en dst.
-// Rechaza campos que no existen en dst (así un error de tipeo como "nombr" no
-// pasa en silencio) y cuerpos con más de un objeto JSON.
+// Decode reads the request's JSON body into dst.
+// It rejects fields that do not exist in dst (so a typo like "nme" does not
+// slip through silently) and bodies with more than one JSON object.
 func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, tamanoMaximoCuerpo)
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 
 	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("el cuerpo no es un JSON válido: %w", err)
+		return fmt.Errorf("the body is not valid JSON: %w", err)
 	}
-	// Si después del primer objeto queda algo más, el cuerpo está mal formado.
+	// If something is left after the first object, the body is malformed.
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return errors.New("el cuerpo debe tener un solo objeto JSON")
+		return errors.New("the body must have a single JSON object")
 	}
 	return nil
 }

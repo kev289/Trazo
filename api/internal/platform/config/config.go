@@ -1,4 +1,4 @@
-// Carga de configuración desde variables de entorno.
+// Configuration loading from environment variables.
 package config
 
 import (
@@ -6,31 +6,31 @@ import (
 	"os"
 )
 
-// Config tiene todo lo que la API necesita saber del entorno donde corre.
+// Config has everything the API needs to know about the environment it runs in.
 type Config struct {
-	Port        string // puerto HTTP, por defecto 8080
-	DatabaseURL string // cadena de conexión a Postgres (obligatoria)
+	Port        string // HTTP port, 8080 by default
+	DatabaseURL string // Postgres connection string (required)
 
-	// ModoDev se activa con TRAZO_MODO_DEV=true y sirve solo en tu máquina:
-	//   - acepta el header X-Org-ID en peticiones sin sesión (como antes del login)
-	//   - la cookie de sesión no lleva Secure, para que funcione con http://localhost
-	// Por defecto está apagado, así que en producción no queda ese hueco.
-	ModoDev bool
+	// DevMode is turned on with TRAZO_DEV_MODE=true and is only for your machine:
+	//   - it accepts the X-Org-ID header on requests without a session (as before login)
+	//   - the session cookie goes without Secure, so it works with http://localhost
+	// It is off by default, so that hole does not exist in production.
+	DevMode bool
 }
 
-// Load lee las variables de entorno. Devuelve error si falta algo obligatorio,
-// así el servidor falla al arrancar y no a la primera petición.
+// Load reads the environment variables. It returns an error if something
+// required is missing, so the server fails at startup and not at the first request.
 func Load() (Config, error) {
 	cfg := Config{
 		Port:        os.Getenv("PORT"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
-		ModoDev:     os.Getenv("TRAZO_MODO_DEV") == "true",
+		DevMode:     os.Getenv("TRAZO_DEV_MODE") == "true",
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
 	}
 	if cfg.DatabaseURL == "" {
-		return Config{}, errors.New("falta la variable de entorno DATABASE_URL (ver api/.env.example)")
+		return Config{}, errors.New("the DATABASE_URL environment variable is missing (see api/.env.example)")
 	}
 	return cfg, nil
 }

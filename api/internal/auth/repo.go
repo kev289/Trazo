@@ -1,7 +1,7 @@
-// Acceso a datos del módulo auth.
+// Data access for the auth module.
 //
-// A diferencia de productos, este repo recibe el pool y no solo las Queries,
-// porque el registro necesita una transacción (ver RegistrarEmpresa).
+// Unlike products, this repo receives the pool and not only the Queries,
+// because sign-up needs a transaction (see SignupCompany).
 package auth
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 )
 
-// Repo guarda y lee organizaciones, credenciales y sesiones en Postgres.
+// Repo saves and reads organizations, credentials and sessions in Postgres.
 type Repo struct {
 	pool *pgxpool.Pool
 	q    *sqlcdb.Queries
@@ -28,49 +28,49 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 	return &Repo{pool: pool, q: sqlcdb.New(pool)}
 }
 
-// registroLimpio son los datos del registro ya validados y con la contraseña
-// convertida en hash. El repo nunca ve la contraseña original.
-type registroLimpio struct {
-	Empresa        string
-	Sede           string
-	Nombre         string
-	Correo         string
-	ContrasenaHash string
+// cleanSignup is the sign-up input already validated and with the password
+// turned into a hash. The repo never sees the original password.
+type cleanSignup struct {
+	Company      string
+	Site         string
+	Name         string
+	Email        string
+	PasswordHash string
 }
 
-// RegistrarEmpresa crea la organización, su primera sede y el usuario admin en
-// UNA transacción: o se crean las tres cosas o no se crea ninguna. Sin la
-// transacción, si falla el usuario (por ejemplo, el correo ya existe) quedaría
-// una organización huérfana sin nadie que pueda entrar.
-func (r *Repo) RegistrarEmpresa(ctx context.Context, d registroLimpio) (orgID, usuarioID uuid.UUID, err error) {
+// SignupCompany creates the organization, its first site and the admin user in
+// ONE transaction: either all three are created or none is. Without the
+// transaction, if the user fails (for example, the email already exists), an
+// orphan organization would be left with nobody who can sign in.
+func (r *Repo) SignupCompany(ctx context.Context, in cleanSignup) (orgID, userID uuid.UUID, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}
-	// Si algo sale mal antes del Commit, Rollback deshace todo. Después de un
-	// Commit exitoso, Rollback no hace nada, así que es seguro dejarlo con defer.
+	// If something goes wrong before Commit, Rollback undoes everything. After
+	// a successful Commit, Rollback does nothing, so it is safe to defer it.
 	defer tx.Rollback(ctx)
 
-	// WithTx da unas Queries que corren dentro de la transacción.
+	// WithTx gives Queries that run inside the transaction.
 	q := r.q.WithTx(tx)
 
-	org, err := q.CrearOrganizacion(ctx, d.Empresa)
+	org, err := q.CreateOrganization(ctx, in.Company)
 	if err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("creando organización: %w", err)
+		return uuid.Nil, uuid.Nil, fmt.Errorf("creating organization: %w", err)
 	}
-	if _, err := q.CrearSede(ctx, sqlcdb.CrearSedeParams{OrgID: org.ID, Nombre: d.Sede}); err != nil {
-		return uuid.Nil, uuid.Nil, fmt.Errorf("creando sede: %w", err)
+	if _, err := q.CreateSite(ctx, sqlcdb.CreateSiteParams{OrgID: org.ID, Name: in.Site}); err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("creating site: %w", err)
 	}
-	u, err := q.CrearUsuario(ctx, sqlcdb.CrearUsuarioParams{
-		OrgID:          org.ID,
-		SedeID:         nil, // el admin que registra la empresa ve todas las sedes
-		Nombre:         d.Nombre,
-		Rol:            RolAdmin,
-		Correo:         &d.Correo,
-		ContrasenaHash: &d.ContrasenaHash,
+	u, err := q.CreateUser(ctx, sqlcdb.CreateUserParams{
+		OrgID:        org.ID,
+		SiteID:       nil, // the admin who signs up the company sees every site
+		Name:         in.Name,
+		Role:         RoleAdmin,
+		Email:        &in.Email,
+		PasswordHash: &in.PasswordHash,
 	})
 	if err != nil {
-		return uuid.Nil, uuid.Nil, TraducirErrorUsuario(err)
+		return uuid.Nil, uuid.Nil, TranslateUserError(err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -79,97 +79,96 @@ func (r *Repo) RegistrarEmpresa(ctx context.Context, d registroLimpio) (orgID, u
 	return org.ID, u.ID, nil
 }
 
-// credenciales es lo mínimo para revisar un login.
-type credenciales struct {
-	UsuarioID      uuid.UUID
-	OrgID          uuid.UUID
-	ContrasenaHash string
-	Activo         bool
+// credentials is the minimum needed to check a login.
+type credentials struct {
+	UserID       uuid.UUID
+	OrgID        uuid.UUID
+	PasswordHash string
+	Active       bool
 }
 
-var errCorreoNoExiste = errors.New("correo no registrado")
+var errEmailNotFound = errors.New("email not registered")
 
-func (r *Repo) Credenciales(ctx context.Context, correo string) (credenciales, error) {
-	f, err := r.q.ObtenerCredenciales(ctx, &correo)
+func (r *Repo) Credentials(ctx context.Context, email string) (credentials, error) {
+	row, err := r.q.GetCredentials(ctx, &email)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return credenciales{}, errCorreoNoExiste
+		return credentials{}, errEmailNotFound
 	}
 	if err != nil {
-		return credenciales{}, err
+		return credentials{}, err
 	}
-	c := credenciales{UsuarioID: f.ID, OrgID: f.OrgID, Activo: f.Activo}
-	if f.ContrasenaHash != nil {
-		c.ContrasenaHash = *f.ContrasenaHash
+	c := credentials{UserID: row.ID, OrgID: row.OrgID, Active: row.Active}
+	if row.PasswordHash != nil {
+		c.PasswordHash = *row.PasswordHash
 	}
 	return c, nil
 }
 
-func (r *Repo) CrearSesion(ctx context.Context, tokenHash []byte, orgID, usuarioID uuid.UUID, expira time.Time) error {
-	return r.q.CrearSesion(ctx, sqlcdb.CrearSesionParams{
+func (r *Repo) CreateSession(ctx context.Context, tokenHash []byte, orgID, userID uuid.UUID, expires time.Time) error {
+	return r.q.CreateSession(ctx, sqlcdb.CreateSessionParams{
 		TokenHash: tokenHash,
 		OrgID:     orgID,
-		UsuarioID: usuarioID,
-		ExpiraEn:  expira,
+		UserID:    userID,
+		ExpiresAt: expires,
 	})
 }
 
-var errSesionInvalida = errors.New("sesión inválida o vencida")
+var errInvalidSession = errors.New("invalid or expired session")
 
-func (r *Repo) Sesion(ctx context.Context, tokenHash []byte) (Sesion, error) {
-	f, err := r.q.ObtenerSesion(ctx, tokenHash)
+func (r *Repo) Session(ctx context.Context, tokenHash []byte) (Session, error) {
+	row, err := r.q.GetSession(ctx, tokenHash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Sesion{}, errSesionInvalida
+		return Session{}, errInvalidSession
 	}
 	if err != nil {
-		return Sesion{}, err
+		return Session{}, err
 	}
-	return Sesion{UsuarioID: f.UsuarioID, OrgID: f.OrgID, Rol: f.Rol, SedeID: f.SedeID}, nil
+	return Session{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SiteID: row.SiteID}, nil
 }
 
-func (r *Repo) BorrarSesion(ctx context.Context, tokenHash []byte) error {
-	return r.q.BorrarSesion(ctx, tokenHash)
+func (r *Repo) DeleteSession(ctx context.Context, tokenHash []byte) error {
+	return r.q.DeleteSession(ctx, tokenHash)
 }
 
-func (r *Repo) BorrarSesionesVencidas(ctx context.Context) error {
-	return r.q.BorrarSesionesVencidas(ctx)
+func (r *Repo) DeleteExpiredSessions(ctx context.Context) error {
+	return r.q.DeleteExpiredSessions(ctx)
 }
 
-func (r *Repo) Perfil(ctx context.Context, orgID, usuarioID uuid.UUID) (Perfil, error) {
-	f, err := r.q.ObtenerPerfil(ctx, sqlcdb.ObtenerPerfilParams{OrgID: orgID, UsuarioID: usuarioID})
+func (r *Repo) Profile(ctx context.Context, orgID, userID uuid.UUID) (Profile, error) {
+	row, err := r.q.GetProfile(ctx, sqlcdb.GetProfileParams{OrgID: orgID, UserID: userID})
 	if err != nil {
-		return Perfil{}, err
+		return Profile{}, err
 	}
-	p := Perfil{
-		Usuario:      UsuarioPerfil{ID: f.ID, Nombre: f.Nombre, Correo: f.Correo, Rol: f.Rol, SedeID: f.SedeID},
-		Organizacion: Referencia{ID: f.OrgID, Nombre: f.OrgNombre},
+	p := Profile{
+		User:         ProfileUser{ID: row.ID, Name: row.Name, Email: row.Email, Role: row.Role, SiteID: row.SiteID},
+		Organization: Ref{ID: row.OrgID, Name: row.OrgName},
 	}
-	if f.SedeID != nil && f.SedeNombre != nil {
-		p.Sede = &Referencia{ID: *f.SedeID, Nombre: *f.SedeNombre}
+	if row.SiteID != nil && row.SiteName != nil {
+		p.Site = &Ref{ID: *row.SiteID, Name: *row.SiteName}
 	}
 	return p, nil
 }
 
-// Errores al guardar un usuario. Están aquí (y exportados) porque los usan el
-// registro y también el módulo usuarios.
+// Errors when saving a user. They live here (and are exported) because both
+// sign-up and the users module use them.
 var (
-	ErrCorreoEnUso      = errors.New("ese correo ya tiene una cuenta en Trazo")
-	ErrCarnetRepetido   = errors.New("ya existe un usuario con ese carnet")
-	ErrSedeNoEncontrada = errors.New("la sede no existe")
+	ErrEmailInUse     = errors.New("that email already has a Trazo account")
+	ErrDuplicateBadge = errors.New("a user with that badge already exists")
+	ErrSiteNotFound   = errors.New("the site does not exist")
 )
 
-// TraducirErrorUsuario convierte los errores de Postgres al insertar un usuario
-// en errores con sentido. Los nombres de las restricciones salen de las
-// migraciones 0002 y 0003.
-func TraducirErrorUsuario(err error) error {
+// TranslateUserError turns Postgres errors from inserting a user into
+// meaningful errors. The constraint names come from migrations 0002 and 0003.
+func TranslateUserError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch {
-		case pgErr.Code == "23505" && pgErr.ConstraintName == "usuarios_correo_unico":
-			return ErrCorreoEnUso
-		case pgErr.Code == "23505" && pgErr.ConstraintName == "usuarios_org_id_carnet_key":
-			return ErrCarnetRepetido
-		case pgErr.Code == "23503": // llave foránea: la sede no es de esta organización
-			return ErrSedeNoEncontrada
+		case pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_unique":
+			return ErrEmailInUse
+		case pgErr.Code == "23505" && pgErr.ConstraintName == "users_org_id_badge_key":
+			return ErrDuplicateBadge
+		case pgErr.Code == "23503": // foreign key: the site is not from this organization
+			return ErrSiteNotFound
 		}
 	}
 	return err

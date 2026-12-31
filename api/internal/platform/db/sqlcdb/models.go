@@ -10,81 +10,81 @@ import (
 	"github.com/google/uuid"
 )
 
-type Categoria struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Nombre   string
-	Esquema  []byte
-	CreadoEn time.Time
+type Category struct {
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	Name            string
+	AttributeSchema []byte
+	CreatedAt       time.Time
 }
 
-type Existencia struct {
-	OrgID         uuid.UUID
-	ProductoID    uuid.UUID
-	SedeID        uuid.UUID
-	Cantidad      float64
-	Ubicacion     *string
-	ActualizadoEn time.Time
-}
-
-type Movimiento struct {
-	ID                uuid.UUID
-	OrgID             uuid.UUID
-	ProductoID        uuid.UUID
-	SedeID            uuid.UUID
-	UsuarioID         uuid.UUID
-	Tipo              string
-	Cantidad          float64
-	Nota              *string
-	TransferenciaID   *uuid.UUID
-	ClaveIdempotencia string
-	CreadoEn          time.Time
-}
-
-type Organizacion struct {
-	ID       uuid.UUID
-	Nombre   string
-	CreadoEn time.Time
-}
-
-type Producto struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	CategoriaID  *uuid.UUID
-	Sku          string
-	Nombre       string
-	Unidad       string
-	Atributos    []byte
-	StockMinimo  float64
-	Proveedor    *string
-	CodigoBarras *string
-	CreadoEn     time.Time
-}
-
-type Sede struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Nombre   string
-	CreadoEn time.Time
-}
-
-type Sesion struct {
-	TokenHash []byte
-	OrgID     uuid.UUID
-	UsuarioID uuid.UUID
-	CreadoEn  time.Time
-	ExpiraEn  time.Time
-}
-
-type Usuario struct {
+type Movement struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID
-	SedeID         *uuid.UUID
-	Nombre         string
-	Carnet         *string
-	Rol            string
-	CreadoEn       time.Time
-	Correo         *string
-	ContrasenaHash *string
-	Activo         bool
+	ProductID      uuid.UUID
+	SiteID         uuid.UUID
+	UserID         uuid.UUID
+	Type           string
+	Quantity       float64
+	Note           *string
+	TransferID     *uuid.UUID
+	IdempotencyKey string
+	CreatedAt      time.Time
+}
+
+type Organization struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
+type Product struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	CategoryID *uuid.UUID
+	Sku        string
+	Name       string
+	Unit       string
+	Attributes []byte
+	MinStock   float64
+	Supplier   *string
+	Barcode    *string
+	CreatedAt  time.Time
+}
+
+type Session struct {
+	TokenHash []byte
+	OrgID     uuid.UUID
+	UserID    uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+type Site struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
+type StockLevel struct {
+	OrgID     uuid.UUID
+	ProductID uuid.UUID
+	SiteID    uuid.UUID
+	Quantity  float64
+	Location  *string
+	UpdatedAt time.Time
+}
+
+type User struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	SiteID       *uuid.UUID
+	Name         string
+	Badge        *string
+	Role         string
+	CreatedAt    time.Time
+	Email        *string
+	PasswordHash *string
+	Active       bool
 }
