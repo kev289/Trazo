@@ -1,9 +1,11 @@
-package products
+package products_test
 
 import (
 	"net/http"
 	"net/url"
 	"testing"
+
+	"github.com/kev289/trazo/api/tests/integration/testutil"
 )
 
 // The bug: searching "M6" listed "Screw M10" before "Screw M6". The order must
@@ -20,7 +22,7 @@ func TestSearchOrdersByRelevanceAndNaturally(t *testing.T) {
 		{"SCR-M6", "Screw M6"},
 	} {
 		status, body := e.request(t, "POST", "/products", map[string]any{"sku": p.sku, "name": p.name, "unit": "unit"})
-		expectStatus(t, status, http.StatusCreated, body)
+		testutil.ExpectStatus(t, status, http.StatusCreated, body)
 	}
 
 	skus := func(q string) []string {
@@ -30,7 +32,7 @@ func TestSearchOrdersByRelevanceAndNaturally(t *testing.T) {
 			path += "&q=" + url.QueryEscape(q)
 		}
 		status, list := e.request(t, "GET", path, nil)
-		expectStatus(t, status, http.StatusOK, list)
+		testutil.ExpectStatus(t, status, http.StatusOK, list)
 		var out []string
 		for _, p := range list["products"].([]any) {
 			out = append(out, p.(map[string]any)["sku"].(string))
@@ -80,11 +82,11 @@ func TestSearchOrdersByRelevanceAndNaturally(t *testing.T) {
 func TestSearchWithRegexCharacters(t *testing.T) {
 	e := newTestEnv(t)
 	status, body := e.request(t, "POST", "/products", map[string]any{"sku": "TAPE-1.5", "name": "Tape (1.5 cm)", "unit": "roll"})
-	expectStatus(t, status, http.StatusCreated, body)
+	testutil.ExpectStatus(t, status, http.StatusCreated, body)
 
 	for _, q := range []string{"(1.5", "1.5 cm)", "tape (", "[", "\\"} {
 		status, list := e.request(t, "GET", "/products?q="+url.QueryEscape(q), nil)
-		expectStatus(t, status, http.StatusOK, list)
+		testutil.ExpectStatus(t, status, http.StatusOK, list)
 	}
 }
 
@@ -93,7 +95,7 @@ func TestAttributesNeedACategory(t *testing.T) {
 	status, body := e.request(t, "POST", "/products", map[string]any{
 		"sku": "LOOSE-1", "name": "Loose part", "unit": "unit", "attributes": map[string]any{"color": "red"},
 	})
-	expectStatus(t, status, http.StatusBadRequest, body)
+	testutil.ExpectStatus(t, status, http.StatusBadRequest, body)
 	if body["details"].(map[string]any)["attributes"] != "attributes_without_category" {
 		t.Fatalf("expected attributes_without_category, got %v", body)
 	}
