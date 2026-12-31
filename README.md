@@ -181,3 +181,9 @@ Every API error has the same shape:
 ## Status
 
 Under construction. Done: migrations, products, categories with attribute templates, sites management, multi-tenant login, user management, movements (in, out, adjustments, transfers and history), labels in PDF, the scan screen and the frontend (sign-in, sign-up, products, movements, labels, scan, categories, sites and settings) in Spanish and English. Next up: minimum stock alerts and WebSockets.
+
+## License
+
+Trazo is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You are free to read, study and use the code for any non-commercial purpose, such as learning, research or personal projects. Commercial use, including selling Trazo or offering it as a paid service, requires written permission from the author.
+
+Copyright (c) 2026 Kevin Uribe
