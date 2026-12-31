@@ -68,9 +68,14 @@ export function ProductsPage() {
     <>
       <header className="page-header">
         <h1>{t('products.title')}</h1>
-        <Link to="/products/new" className="btn btn--primary">
-          {t('products.new')}
-        </Link>
+        <div className="page-header__actions">
+          <Link to="/labels" className="btn">
+            {t('products.printLabels')}
+          </Link>
+          <Link to="/products/new" className="btn btn--primary">
+            {t('products.new')}
+          </Link>
+        </div>
       </header>
 
       <form onSubmit={onEnter} className="search" role="search">
