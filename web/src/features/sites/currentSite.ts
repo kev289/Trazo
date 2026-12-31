@@ -7,7 +7,7 @@
 // A saved site that no longer exists (deleted or deactivated) falls back to
 // "all sites" instead of showing an empty screen.
 import { useSyncExternalStore } from 'react'
-import { useSession } from '../auth/api'
+import { useSession } from '@/features/auth/api'
 import { useSites, type Site } from './api'
 
 const STORAGE_KEY = 'trazo.site'

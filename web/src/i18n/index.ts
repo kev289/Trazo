@@ -9,8 +9,8 @@
 // user's choice is saved in localStorage so it survives a reload.
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { en } from './locales/en'
-import { es } from './locales/es'
+import { en } from '@/i18n/locales/en'
+import { es } from '@/i18n/locales/es'
 
 export const LANGUAGES = ['es', 'en'] as const
 export type Language = (typeof LANGUAGES)[number]

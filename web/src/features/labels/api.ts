@@ -1,7 +1,7 @@
 // The labels API (GET /labels) answers with a PDF, not JSON, so it does not go
 // through lib/api.ts: it reads the answer as a Blob (a file in memory).
 import { useMutation } from '@tanstack/react-query'
-import { ApiError } from '../../lib/api'
+import { ApiError } from '@/lib/api'
 
 // The sheets the API knows (api/internal/labels/layout.go).
 export const LAYOUTS = [

@@ -1,8 +1,8 @@
 // Everything the frontend knows about the categories API: types, cache keys
 // and TanStack Query hooks.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../lib/api'
-import { productKeys } from '../products/api'
+import { api } from '@/lib/api'
+import { productKeys } from '@/features/products/api'
 
 export type FieldType = 'number' | 'text' | 'option'
 

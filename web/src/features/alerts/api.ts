@@ -2,10 +2,10 @@
 // worker in the API); the app only lists them and acknowledges them.
 //
 // The list stays fresh through the WebSocket: an "alert.*" event invalidates
-// alertKeys.all (see features/live/useLiveUpdates.ts). Polling every 2
+// alertKeys.all (see features/live/hooks/useLiveUpdates.ts). Polling every 2
 // minutes is only the fallback for a socket that is down.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../lib/api'
+import { api } from '@/lib/api'
 
 export type Alert = {
   id: string

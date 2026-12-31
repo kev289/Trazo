@@ -3,10 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
-import { ApiError } from './lib/api'
-import { sessionKey } from './features/auth/api'
+import { ApiError } from '@/lib/api'
+import { sessionKey } from '@/features/auth/api'
 // Importing i18n starts it before the first render, with the saved language.
-import './i18n'
+import '@/i18n'
 import './styles.css'
 
 // If any request answers "no_session" (the cookie expired or the session was

@@ -1,6 +1,6 @@
 // Everything the frontend knows about the auth API: types and TanStack Query hooks.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isApiError } from '../../lib/api'
+import { api, isApiError } from '@/lib/api'
 
 // Profile is what GET /me, login and sign-up return.
 export type Profile = {
