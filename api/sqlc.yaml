@@ -8,3 +8,33 @@ sql:
         package: "sqlcdb"
         out: "internal/platform/db/sqlcdb"
         sql_package: "pgx/v5"
+        # Nullable columns (supplier, barcode...) come out as pointers
+        # (*string) instead of pgtype types. nil = null.
+        emit_pointers_for_null_types: true
+        # Some Postgres types are swapped for handier Go types.
+        overrides:
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "uuid"
+            nullable: true
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+              pointer: true
+          # numeric as float64: enough for inventory quantities.
+          - db_type: "pg_catalog.numeric"
+            go_type: "float64"
+          # A nullable numeric (stock_levels.min_quantity) as *float64: nil = null.
+          - db_type: "pg_catalog.numeric"
+            nullable: true
+            go_type:
+              type: "float64"
+              pointer: true
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true

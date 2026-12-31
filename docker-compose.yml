@@ -1,6 +1,6 @@
 services:
   db:
-    # Imagen oficial de Postgres con pgvector incluido. pg_trgm viene en contrib.
+    # Official Postgres image with pgvector included. pg_trgm comes in contrib.
     image: pgvector/pgvector:pg17
     container_name: trazo-db
     environment:

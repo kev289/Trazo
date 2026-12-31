@@ -1,0 +1,475 @@
+# Trazo specification
+
+A living document. It covers what Trazo is, what goes into each version, how the data is modeled and why each decision was made. It is updated every time something changes.
+
+## Contents
+
+1. [Problem](#1-problem)
+2. [Who it is for](#2-who-it-is-for)
+3. [What makes it different](#3-what-makes-it-different)
+4. [Scope by version](#4-scope-by-version)
+5. [Out of scope](#5-out-of-scope)
+6. [Data model](#6-data-model)
+7. [Domain rules](#7-domain-rules)
+8. [Architecture](#8-architecture)
+9. [API](#9-api)
+10. [Ways to record](#10-ways-to-record)
+11. [Search](#11-search)
+12. [Labels](#12-labels)
+13. [Roadmap](#13-roadmap)
+14. [Decisions](#14-decisions)
+15. [Open items and ideas](#15-open-items-and-ideas)
+
+---
+
+## 1. Problem
+
+Many consumables inventories (paper, ink, soap, spare parts, fasteners, maintenance supplies) are kept in Excel or on paper. That leaves three questions without a clear answer:
+
+- **What there is**: the real stock almost never matches the sheet.
+- **Who used what**: there is no record of who took a product, when or what for.
+- **What to buy**: purchases happen when something has already run out.
+
+The underlying problem is not the lack of a tool but that **people do not record**. Recording a stock out takes time, the operator has their hands full or does not have the means at hand, and ends up not doing it.
+
+## 2. Who it is for
+
+- Administrative areas of medium and large companies (stationery, cleaning, cafeteria).
+- Maintenance areas (spare parts, fasteners, consumable tools), often spread across several sites.
+- Small businesses with supplies used every day (dental offices, barbershops, workshops).
+
+Roles inside an organization:
+
+| Role | Can |
+|------|-----|
+| `admin` | See and manage every site, the catalog, users and reports |
+| `operator` | Record movements and check stock only at their own site |
+
+## 3. What makes it different
+
+**Several ways to record the same stock out**, so there is no excuse not to:
+
+1. **QR with the phone camera**: each product has a URL; scan it, enter the quantity and done.
+2. **Fixed kiosk with a USB barcode scanner**: for places where phones are not allowed. The scanner works as a keyboard.
+3. **Badge + product + quantity**: the operator identifies with their badge, scans the product and types the quantity.
+
+All three end in the same call (`POST /movements`). The flow has to be doable **with only a scanner and a keyboard**, without a mouse or touch screen.
+
+On top of that come **physical counts**: what is on the shelf is compared with what the system says and the differences are shown per site. That shows where recording is not happening.
+
+Other points that set it apart from a spreadsheet:
+
+- Search that tolerates typos and similar names.
+- Attributes per product type (a screw is not the same as a ream of paper).
+- Later: fill in the product by scanning the box and see the part in 3D with its measurements.
+- The app in Spanish and English (i18n), for teams and customers in either language.
+
+## 4. Scope by version
+
+The three versions together make the full MVP. Then it is shown to customers, what they ask for is gathered and the next phases come from there. v1 can be shown informally as soon as it works, without waiting for the other two.
+
+### v1: inventory core
+
+- Organizations and sites.
+- Users with a role and a site.
+- Categories with an **attribute template** (schema in `jsonb`). Example: the *fasteners* category asks for diameter, length, thread type and head type.
+- Products as the organization's **single catalog**.
+- Stock levels per product and site, with a location (shelf, for example `C0706`).
+- Movements: in, out, adjustment and transfer between sites.
+- Recording by QR, kiosk and badge.
+- Minimum stock alert.
+- Fuzzy search with `pg_trgm`.
+- Label generation and printing.
+- Physical counts and a differences report.
+
+### v2: assisted recording
+
+- **Box scanning** to fill in the data of a new product:
+  1. First the manufacturer's barcode (EAN), if it has one.
+  2. Then free OCR (Tesseract or PaddleOCR) on the side of the box with the most information.
+  3. Rule-based parsing of known texts, for example `M6 x 20 DIN 933` → diameter 6 mm, length 20 mm, standard DIN 933.
+  4. A cheap vision model only as a fallback when the above is not enough.
+  5. **The operator confirms** before saving. Nothing is saved on its own.
+- **Search by photo**: take a photo of a part and look for similar products with image embeddings.
+- **Damage reports**: anyone can report a damaged part: which product, at which site and location, a photo, who reports it and a status (reported, reviewed, closed). Each report creates a stock out movement of a new type `damage` in the same transaction, so the stock stays right without anyone subtracting it by hand. It also gives reports of how much is lost per site or area. It needs `damage` added to the `type` CHECK of `movements`.
+
+### v3: 3D viewer
+
+- A 3D view of the part in the browser (React Three Fiber).
+- Labels anchored to points of the model that show the product's attributes: diameter, length, standard or reverse thread, head type.
+- **The measurements do not come from the 3D scan.** They come from the attributes entered when the product is registered. The model is only the shape; at registration, each attribute is anchored to a point of the model.
+- Path to get the model: 360° photo with a ruler → photogrammetry or Gaussian splatting.
+- **Comments** attached to a damage report or a product (for example "I already ordered the spare part"), pushed live through the same WebSocket hub as the stock. Not a general chat: people already use WhatsApp or Teams for that, and a chat is a lot of work (read receipts, files, moderation) for little gain.
+
+## 5. Out of scope
+
+- **WMS**: picking, packing, dispatch routes and outbound orders to customers. Trazo is an IMS: it says what there is, where, and who moved it.
+- Fine-grained locations (aisle, level, position) beyond the per-shelf location field. It stays as a possible extra.
+- Accounting, purchase orders and invoicing.
+
+## 6. Data model
+
+```
+organizations 1──* sites
+organizations 1──* users *──1 sites
+organizations 1──* categories 1──* products
+products      1──* stock_levels *──1 sites
+products      1──* movements *──1 sites
+users         1──* movements
+```
+
+SQL draft (PostgreSQL). The current version is in `api/db/migrations/0002_base_tables.sql` and `0003_auth.sql`; if they differ, the migrations rule.
+
+```sql
+CREATE TABLE organizations (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name       text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE sites (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id     uuid NOT NULL REFERENCES organizations(id),
+    name       text NOT NULL,
+    UNIQUE (org_id, name)
+);
+
+CREATE TABLE users (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id     uuid NOT NULL REFERENCES organizations(id),
+    site_id    uuid REFERENCES sites(id),           -- null for an admin of every site
+    name       text NOT NULL,
+    badge      text,                                -- badge code for the kiosk
+    role       text NOT NULL CHECK (role IN ('admin', 'operator')),
+    UNIQUE (org_id, badge)
+);
+
+CREATE TABLE categories (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id           uuid NOT NULL REFERENCES organizations(id),
+    name             text NOT NULL,
+    attribute_schema jsonb NOT NULL DEFAULT '[]'    -- fields the category asks for
+);
+
+CREATE TABLE products (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id      uuid NOT NULL REFERENCES organizations(id),
+    category_id uuid REFERENCES categories(id),
+    sku         text NOT NULL,
+    name        text NOT NULL,
+    unit        text NOT NULL,                      -- unit, box, liter, meter...
+    attributes  jsonb NOT NULL DEFAULT '{}',        -- values that follow the category's schema
+    min_stock   numeric NOT NULL DEFAULT 0,
+    supplier    text,
+    barcode     text,                               -- manufacturer's EAN if there is one
+    UNIQUE (org_id, sku)
+);
+
+CREATE TABLE stock_levels (
+    product_id uuid NOT NULL REFERENCES products(id),
+    site_id    uuid NOT NULL REFERENCES sites(id),
+    quantity   numeric NOT NULL DEFAULT 0,
+    location   text,                                -- e.g. C0706
+    min_quantity numeric,                           -- this site's minimum; NULL = the product's min_stock
+    PRIMARY KEY (product_id, site_id)
+);
+
+CREATE TABLE stock_alerts (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id          uuid NOT NULL REFERENCES organizations(id),
+    product_id      uuid NOT NULL REFERENCES products(id),
+    site_id         uuid NOT NULL REFERENCES sites(id),
+    quantity        numeric NOT NULL,               -- stock when last checked
+    min_quantity    numeric NOT NULL,               -- minimum that applied when last checked
+    opened_at       timestamptz NOT NULL DEFAULT now(),
+    acknowledged_at timestamptz,                    -- someone saw it; it stays active
+    acknowledged_by uuid REFERENCES users(id),
+    resolved_at     timestamptz                     -- the stock went back above the minimum
+);
+-- one active alert per product + site
+CREATE UNIQUE INDEX stock_alerts_one_active ON stock_alerts (product_id, site_id) WHERE resolved_at IS NULL;
+
+CREATE TABLE movements (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id          uuid NOT NULL REFERENCES organizations(id),
+    product_id      uuid NOT NULL REFERENCES products(id),
+    site_id         uuid NOT NULL REFERENCES sites(id),
+    user_id         uuid NOT NULL REFERENCES users(id),
+    type            text NOT NULL CHECK (type IN ('in', 'out', 'adjustment', 'transfer')),
+    quantity        numeric NOT NULL,               -- positive comes in, negative goes out
+    note            text,
+    transfer_id     uuid,                           -- groups the out and the in of a transfer
+    idempotency_key text NOT NULL,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (org_id, idempotency_key)
+);
+
+CREATE INDEX products_name_trgm ON products USING gin (name gin_trgm_ops);
+CREATE INDEX products_sku_trgm  ON products USING gin (sku gin_trgm_ops);
+```
+
+Example of `categories.attribute_schema` and `products.attributes`:
+
+```jsonc
+// schema of the "Fasteners" category
+[
+  { "key": "diameter_mm", "label": "Diameter", "type": "number", "required": true },
+  { "key": "length_mm",   "label": "Length",   "type": "number", "required": true },
+  { "key": "thread",      "label": "Thread",   "type": "option", "options": ["standard", "reverse"] },
+  { "key": "head",        "label": "Head",     "type": "option", "options": ["hex", "allen", "phillips", "flat"] }
+]
+
+// attributes of a product in that category
+{ "diameter_mm": 3, "length_mm": 20, "thread": "reverse", "head": "allen" }
+```
+
+The `label` of each field is data that the organization writes (in its own language), so the app shows it as it is and does not translate it.
+
+Rules of a template (`api/internal/categories/schema.go`):
+
+- `key`: lowercase letters, digits and `_`, starting with a letter, 40 characters at most, unique in the template. The app builds it from the label ("Diámetro de rosca" → `diametro_de_rosca`) and it cannot change once saved, because products store their values under it.
+- `type`: `number`, `text` or `option`. `unit` (mm, kg…) only goes with `number`; `options` only with `option`, and an `option` field needs at least one.
+- At most 40 fields per template and 100 options per field.
+- **A new template must fit the products that already use the category.** Before saving, every one of those products is checked against it in the same transaction. If any would break (a new required field it does not have, a removed option it uses, a removed field it has a value for), the change is refused with `409 schema_breaks_products`, which says how many products fail and why.
+- A product without a category cannot carry attributes (`attributes_without_category`).
+
+Site rules (`api/internal/sites`): a site is deactivated, never deleted. It can only be deactivated when it is not the last active one, has no active users and has no stock left. Movements, transfers and new users at an inactive site are refused (`409 site_inactive`); a retry of a movement recorded before the site was closed still gets its original answer.
+
+## 7. Domain rules
+
+- **Movements are the source of truth.** `stock_levels` is a summary. Its quantity only changes inside the same transaction that inserts the movement; no endpoint edits it directly. The per-site minimum (`min_quantity`) is a setting, and an admin edits it.
+- **Minimum stock alerts**: a product is low at a site when the site is active, the minimum that applies is above 0 and the stock is at or below it. The minimum that applies is the site's (`stock_levels.min_quantity`) or else the product's (`min_stock`). There is at most one active alert per product + site. It resolves itself when the stock goes back above the minimum; people only acknowledge it. A new drop opens a new alert.
+- **A transfer** between sites = an out at the origin site + an in at the destination site, in a single transaction and with the same `transfer_id`. Both rows have `type = transfer`; the sign of the quantity says which one goes out (negative) and which one comes in (positive). An "in transit" status can be added later.
+- **Idempotency**: each movement carries a unique key generated by the client. If the network fails and the client retries, the database rejects the duplicate and the stock is not subtracted twice. The retry gets the original movement back (`200`, `"replayed": true`). The same key with different data is a client bug and gets `409 idempotency_key_reused`. A transfer stores its two rows as `<key>:out` and `<key>:in`; client keys cannot contain `:`, so they never collide.
+- **Per-site permissions**: an operator only records and checks at their site. The admin sees all of them. In a transfer, an operator can only send from their own site.
+- **Adjustments**: only an admin records them, and they always carry a note that says why.
+- **Concurrency**: the stock is changed with a single `UPDATE ... SET quantity = quantity + delta`, which locks the row until the transaction ends, so two movements at the same time never both read the old quantity. A transfer locks its two rows in a fixed order (lowest site id first), so two opposite transfers cannot deadlock.
+- **Negative stock**: a stock out larger than the stock is rejected (`409 insufficient_stock`, with the available quantity) and nothing is saved. The `CHECK (quantity >= 0)` on `stock_levels` enforces it in the database. If the shelf really has less than the system says, an admin records an adjustment with a note (decision open to review).
+- **Physical count**: the counted quantity is stored; the difference against the system is recorded as an `adjustment` movement, so the history always explains the current stock.
+
+## 8. Architecture
+
+```
+trazo/
+├── api/   Go: modular monolith
+└── web/   React + Vite: PWA
+```
+
+### Backend (api/)
+
+- Go with `net/http` from the standard library. If routing grows, move to `chi`.
+- **Modular monolith**: each module (`products`, `movements`, `sites`, `auth`, `users`, `alerts`) lives in its own package with three layers:
+
+```
+handler.go   HTTP: reads the request, validates and responds with JSON
+service.go   business rules and transactions
+repo.go      data access with the code generated by sqlc
+```
+
+- Types are `structs` inside each module's package. There is no global types folder.
+- PostgreSQL with `sqlc` (hand-written SQL → typed Go code) and versioned migrations in `db/migrations`.
+- Docker Compose for the database in development (image `pgvector/pgvector`, which brings `pgvector`; `pg_trgm` comes in contrib).
+- **Alerts worker** (`internal/alerts`): triggers send `pg_notify('stock_changed', …)` when the stock, a minimum or a site's status changes; a listener with `LISTEN` hands each notification to a worker goroutine, which checks that product + site (locking its stock row, so parallel checks never duplicate an alert). A sweep at startup and every 5 minutes (`time.Ticker`) catches anything a notification missed. Each change goes to an `alerts.Notifier`; in the server it pushes `alert.opened` / `alert.updated` / `alert.resolved` through the WebSocket hub to the screens of that site and to admins.
+- **Real-time notices**: a WebSocket hub (goroutines and channels, one group of connections per `org_id`). When a movement is confirmed, the hub notifies that organization's clients. Library: `coder/websocket` or `gorilla/websocket`.
+- **Errors with fixed codes**: every error response is `{"code", "message", "details"}`. `code` and the values of `details` are codes (`duplicate_sku`, `required`) that the frontend translates; `message` is English for developers.
+
+### Frontend (web/)
+
+- React + Vite + TanStack Query.
+- **i18n with react-i18next**: every text on screen comes from `web/src/i18n/locales/` (Spanish by default, and English). The person picks the language on the sign-in screen or in Settings, and it is saved in the browser.
+- **Installable PWA** with camera access to read QR codes. It also works on industrial terminals with a browser.
+- When a WebSocket notice arrives, the frontend invalidates the TanStack Query cache of the affected product or list and asks for the data again.
+- Offline mode (a queue of movements that syncs later) is left for a later phase. The idempotency key already prepares the ground.
+
+### Services outside the monolith (future)
+
+- **minivec**: our own vector database in Go (separate repository), used by Trazo as a search microservice via gRPC.
+- **OCR**: second candidate to become its own service, because it is heavy and optional.
+- **Embeddings**: with a free local model (for example `multilingual-e5-small` with Ollama) instead of a paid API. Vectors are stored in `pgvector` inside the same Postgres while minivec is not ready.
+
+## 9. API
+
+REST with JSON. Draft of the v1 routes:
+
+| Method | Route | Use |
+|--------|-------|-----|
+| `GET` | `/health` | Server status |
+| `POST` | `/auth/signup` | Create a company, its first site and admin (leaves the session started) |
+| `POST` | `/auth/login` | Sign in |
+| `POST` | `/auth/logout` | Sign out |
+| `GET` | `/me` | User, organization and site of the session |
+| `GET` | `/users` | Users of the organization (admin) |
+| `POST` | `/users` | Create a user with a role and site (admin) |
+| `POST` | `/users/{id}/deactivate` | Deactivate a user and end their sessions (admin) |
+| `POST` | `/auth/badge` | Identification by badge at the kiosk |
+| `GET` | `/sites` | Active sites of the organization; `?include_inactive=true` adds the inactive ones (done) |
+| `POST` | `/sites` | Add a site (admin, done) |
+| `PUT` | `/sites/{id}` | Rename a site (admin, done) |
+| `POST` | `/sites/{id}/deactivate` | Deactivate a site: no users, no stock and not the last active one (admin, done) |
+| `POST` | `/sites/{id}/activate` | Reactivate a site (admin, done) |
+| `GET` | `/categories` | Categories with their templates and how many products use each one (done) |
+| `GET` | `/categories/{id}` | One category (done) |
+| `POST` | `/categories` | Create a category with its template (admin, done) |
+| `PUT` | `/categories/{id}` | Rename and change the template; refused if it breaks existing products (admin, done) |
+| `DELETE` | `/categories/{id}` | Delete a category that no product uses (admin, done) |
+| `GET` | `/products?q=` | List and search products |
+| `GET` | `/products/{id}` | Detail with stock per site |
+| `POST` | `/products` | Create a product (validates attributes against the schema) |
+| `GET` | `/products/code/{code}` | Find by SKU, barcode or QR |
+| `POST` | `/movements` | Record a stock in, stock out or adjustment (done) |
+| `POST` | `/transfers` | Transfer between sites (done) |
+| `GET` | `/movements?product_id=&site_id=&from=&to=` | History, newest first (done) |
+| `POST` | `/counts` | Record a physical count |
+| `GET` | `/alerts?site_id=` | Active alerts (an operator only sees their site) with counts (done) |
+| `POST` | `/alerts/{id}/acknowledge` | Mark an alert as seen (done) |
+| `PUT` | `/products/{id}/sites/{site_id}/min-stock` | A site's own minimum, or `null` for the product's (admin, done) |
+| `GET` | `/labels?products=&category_id=&site_id=&layout=&start=` | Labels PDF (done) |
+| `GET` | `/ws` | Notices WebSocket |
+
+Body of `POST /movements`:
+
+```jsonc
+{
+  "product_id": "…",
+  "site_id": "…",                // optional: the user's site
+  "type": "out",                 // in | out | adjustment
+  "quantity": 2,                 // in and out: how many, always positive; adjustment: signed
+  "note": "bearing replacement", // required for an adjustment
+  "idempotency_key": "a3f1c2e0-…"
+}
+```
+
+The API stores the out as `-2` (the sign convention of the table). Answer: `201` with `{ "movement", "stock", "replayed": false }`, where `stock` is the quantity at that site after the movement; or `200` with `"replayed": true` for a retry.
+
+Body of `POST /transfers`:
+
+```jsonc
+{
+  "product_id": "…",
+  "from_site_id": "…",           // optional: the user's site
+  "to_site_id": "…",
+  "quantity": 4,                 // always positive
+  "note": "for the night shift",
+  "idempotency_key": "b7d2…"
+}
+```
+
+Answer: `{ "transfer_id", "out", "in", "from_stock", "to_stock", "replayed" }`.
+
+gRPC is only used to talk to minivec, not for the web client.
+
+## 10. Ways to record
+
+| Way | Where it helps | How it works |
+|-----|----------------|--------------|
+| QR with a phone | Offices, small warehouses | The camera opens the product's URL; the form already has the product and the user's site |
+| Kiosk with a USB scanner | Areas without phones | The scanner types the code like a keyboard; Enter moves to the quantity field; Enter saves |
+| Badge + product + quantity | Shared kiosk | First the badge identifies the user, then product and quantity |
+
+Requirements of the kiosk flow:
+
+- Works with only a scanner and a number pad.
+- Autofocused field, no clicks.
+- Visible and audible confirmation on save.
+- A badge session that ends by itself after a few seconds of inactivity.
+
+## 11. Search
+
+- **v1, `pg_trgm`**: tolerates typos and partial matches in name, SKU and references. "gualla 2020" finds "guaya 2020"; "202089" finds the reference that contains it.
+- When a product is created, similar ones are searched to **avoid duplicates** before saving.
+- **Later, hybrid search**: `pg_trgm` for text and references + embeddings (`pgvector`) for meaning ("masking tape" ≈ "paper tape"). The scores are combined.
+- **v2**: search by photo with image embeddings.
+
+## 12. Labels
+
+- Trazo generates per product: **QR** (with the product's URL) + **Code 128** (SKU) + readable text, and the location when a site is printed.
+- They are generated in Go with `boombuler/barcode` (QR and Code 128 in one library) and drawn as vectors in a PDF with `go-pdf/fpdf`, for letter-size sticker sheets: 10 per sheet (4" × 2") or 30 per sheet (2.63" × 1"). `start=` begins at a free slot of a sheet already used.
+- The QR holds `<app>/q/<product id>`: a route that only redirects (to the movements form or the product's page, as chosen on the scan screen). It uses the id because a SKU can change, and its own route because printed labels last longer than the app's pages.
+- The QR uses error correction level Q (about 25% of the code can be damaged), for dirty areas.
+- A SKU outside ASCII (with ñ or accents) cannot be encoded in Code 128: that label goes with QR and text only.
+- `GET /labels?products=` or `?category_id=` and/or `?site_id=`. At most 500 labels per request.
+- Output formats are `Renderer`s (`api/internal/labels/render.go`); PDF is the only one for now.
+- If the product already has a manufacturer's barcode, it is reused.
+- Only new or damaged labels are reprinted.
+- For dirty areas (maintenance), laminated labels.
+- Later: ZPL output for label printers, as a second `Renderer` registered as `format=zpl`.
+
+## 13. Roadmap
+
+1. Initial migration (tables in section 6) and Docker Compose working.
+2. `products` queries with sqlc.
+3. Products end to end: create, list, search, detail (API + screen).
+4. Movements with a transaction and idempotency.
+5. Sites, users and per-site permissions.
+6. Recording by QR and kiosk.
+7. Minimum stock alerts and WebSocket.
+8. Labels in PDF.
+9. Physical counts and a differences report.
+
+Each step is split into small GitHub issues, with a clear definition of "done".
+
+## 14. Decisions
+
+| Decision | Why |
+|----------|-----|
+| Go + React in a monorepo | Slower than Next.js alone, but chosen to learn Go in depth and get better at React |
+| Standard `net/http` first | Understand the low level before using a router; `chi` if needed |
+| Modular monolith | A single deployment and simple transactions; the modules are ready to be split if that is ever needed |
+| Movements as the source of truth | The stock can always be rebuilt and explained from the history |
+| Stock levels per product + site | An organization with several sites needs to know what each one has; the catalog is a single one |
+| Attributes in `jsonb` with a schema per category | Each product type asks for different fields without a table per type |
+| Idempotency key per movement | A retry because of a bad signal cannot subtract twice |
+| Transfer as out + in in one transaction | Stock is never "lost" between sites |
+| `pg_trgm` before embeddings | Solves typos and references with no cost and no extra services |
+| Embeddings with a local model | Avoids paying an API for every search |
+| REST + WebSockets | REST is simple for CRUD; WebSockets announces stock changes at once |
+| Alerts woken by `LISTEN`/`NOTIFY` plus a periodic sweep | A trigger catches every change of the stock, whatever code made it, and is delivered only on commit; several copies of the API all hear it. The sweep covers notifications lost while the API was down |
+| A minimum per site with the product's as the default | Sites of different size need different minimums, but most products only need one number |
+| Alerts resolve themselves; people only acknowledge | Closing an alert by hand while the stock is still low would hide the problem |
+| gRPC only toward minivec | Communication between our own services; the browser keeps using REST |
+| PWA instead of a native app | A single codebase; it works on phones, tablets and industrial terminals |
+| QR with a URL, no Bluetooth | The camera opens the URL directly; Bluetooth does not work in every browser |
+| Three ways to record | The differentiator: recording has to be easier than not doing it |
+| Measurements from the attributes, not from the 3D | A scan's measurements are not reliable; the entered ones are |
+| The operator confirms what the OCR reads | OCR makes mistakes; bad data in an inventory is expensive |
+| IMS, not WMS | Keep the scope focused on consumables traceability |
+| Migrations with `goose` | A single file per migration with its Up and its Down; sqlc reads it directly and it runs with `go run` without installing anything |
+| Composite foreign keys with `org_id` | The database prevents mixing two organizations' data even if the code has a bug |
+| Email unique across all of Trazo | The login is just email + password, without a "company code". A person at two companies uses two emails |
+| Passwords with bcrypt (cost 12) | A slow hash with the salt inside; the database never holds the password |
+| Server-side sessions, not JWT | Logout and deactivating a user cut access at once. The database only holds the SHA-256 hash of the token |
+| HttpOnly, Secure, SameSite=Lax cookie | JavaScript cannot read the token and other sites cannot send a POST with the session |
+| Same error for an unknown email and a wrong password | Nobody can find out which emails have an account |
+| Limit of 5 failed logins per email every 15 min | Slows down whoever tries passwords. It lives in memory; with several servers it moves to Postgres or Redis |
+| `X-Org-ID` header only with `TRAZO_DEV_MODE=true` | Useful to develop without login and leaves no hole in production |
+| Users are deactivated, not deleted | Their movements keep pointing to them and the history stays complete |
+| Code, database, docs and commits in English | Anyone can read the repository; the product is aimed at more than one country |
+| UI in Spanish and English with react-i18next | The first customers speak Spanish, but the app is ready for others. Adding a language is adding a file |
+| The API answers errors with codes, not sentences | The same code serves every language; the frontend turns it into text in the user's language |
+| Quantity positive in the API for in and out | The type already says the direction; a kiosk only needs the operator to type "2", and a client cannot send a type and a sign that disagree |
+| Stock changed with `UPDATE quantity = quantity + delta` | One statement that locks the row: two movements at the same time wait for each other. A row is first created with 0 (`EnsureStockLevel`) because Postgres checks `CHECK (quantity >= 0)` on the row of an `INSERT … ON CONFLICT` before it looks for the conflict |
+| Fixed lock order in transfers | Two opposite transfers of the same product cannot deadlock |
+| A retry answers 200 with the original movement | The client treats a retry and a first try the same way; only a key reused for different data is an error |
+| Dates of the history as RFC 3339 times | The browser turns the day the person picked into times in their own time zone; the server never guesses one |
+| QR with `/q/<id>` and not the page's address | A printed label lasts years; `/q/` only redirects, so the pages can move without reprinting |
+| Codes drawn as vectors in the PDF | Sharp on any printer, and a lighter file than pasting images |
+| Camera with the standard `BarcodeDetector` and the `barcode-detector` package as a fallback | The code follows the web standard; where the browser lacks it, the package gives the same API with ZXing in WebAssembly, served by the app itself (no CDN) |
+| Vitest + React Testing Library for the frontend | Vitest reuses Vite's config; Testing Library tests what a person sees and types, which fits a form meant for a scanner and a keyboard |
+| Natural order with an ICU collation (`natural_sort`) | "M6" sorts before "M10" for names that mix words and numbers, without a column or a function of our own |
+| Search ranked in tiers (exact code, whole token, contains, similar) | Trigram similarity alone gave "M10" a score for "M6" and the old tie-break by name put it first; a whole token match ("M6" not followed by a digit) is what a person means |
+| A template change is checked against the products that use it | Editing a template must never leave products with values the catalog no longer understands |
+| Keys of saved template fields are fixed | Products store values under the key; renaming the label is enough for the people who read it |
+| Sites deactivated with `FOR SHARE` / `FOR NO KEY UPDATE` locks | A movement and a deactivation at the same moment wait for each other, so a site is never closed with stock or a movement written to a closed site |
+| Migrations rewritten in English instead of a rename migration | There was no production database yet, and a rename migration would have left the Spanish DDL in the history forever |
+
+## 15. Open items and ideas
+
+- Domain: `trazo.app` or `trazo.io` (to be checked).
+- Pricing model: per site, per user or per number of products.
+- Finer roles (for example, a supervisor who approves adjustments).
+- "In transit" status for transfers.
+- Offline mode with a queue of movements.
+- Validation with real users before finishing v2.
+- Decide whether negative stock is allowed or always blocked.
+- Consumption reports per site, per user and per period.
+- Purchase suggestions based on average consumption.

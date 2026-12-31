@@ -1,5 +1,6 @@
-// Punto de entrada de la API de Trazo.
-// Por ahora solo levanta el servidor con timeouts y una ruta de salud.
+// Entry point of the Trazo API.
+// It reads the configuration, connects to Postgres, wires the modules and
+// starts the HTTP server with timeouts.
 package main
 
 import (
@@ -7,51 +8,120 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
+
+	"github.com/kev289/trazo/api/internal/alerts"
+	"github.com/kev289/trazo/api/internal/auth"
+	"github.com/kev289/trazo/api/internal/categories"
+	"github.com/kev289/trazo/api/internal/labels"
+	"github.com/kev289/trazo/api/internal/movements"
+	"github.com/kev289/trazo/api/internal/platform/config"
+	"github.com/kev289/trazo/api/internal/platform/db"
+	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
+	"github.com/kev289/trazo/api/internal/products"
+	"github.com/kev289/trazo/api/internal/realtime"
+	"github.com/kev289/trazo/api/internal/sites"
+	"github.com/kev289/trazo/api/internal/users"
 )
 
 func main() {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
 	}
 
+	// ctx is canceled with Ctrl+C (SIGINT) or when the system asks to shut down (SIGTERM).
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+	queries := sqlcdb.New(pool)
+
+	// Two muxes:
+	//   - mux (public): routes that need no session, such as /health and login.
+	//   - protected: everything else. It is mounted on "/" wrapped in the auth
+	//     middleware, so any route that is not public requires a session.
+	//     A new route goes in "protected" unless it truly must be public.
 	mux := http.NewServeMux()
+	protected := http.NewServeMux()
+
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// TODO: registrar aquí las rutas de cada módulo (productos, movimientos, areas).
+	if cfg.DevMode {
+		log.Println("WARNING: TRAZO_DEV_MODE=true. X-Org-ID is accepted without a session and the cookie goes without Secure. Do not use in production.")
+	}
+
+	// Each module is wired bottom-up: repo -> service -> handler.
+	// main is the only one that knows the three pieces and connects them.
+	authSvc := auth.NewService(auth.NewRepo(pool))
+	auth.NewHandler(authSvc, !cfg.DevMode).Register(mux, protected)
+	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
+	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
+	sites.NewHandler(sites.NewService(sites.NewRepo(pool))).Register(protected)
+	categories.NewHandler(categories.NewService(categories.NewRepo(pool))).Register(protected)
+	// Realtime: movements publish "stock.changed" to the hub, and GET /ws
+	// delivers it to the open screens of the same organization.
+	hub := realtime.NewHub(realtime.DefaultBufferSize)
+	movementsSvc := movements.NewService(movements.NewRepo(pool))
+	movementsSvc.PublishTo(hub)
+	movements.NewHandler(movementsSvc).Register(protected)
+	appURL, _ := url.Parse(cfg.AppURL) // already validated by config.Load
+	realtime.NewHandler(hub, realtime.Options{OriginPatterns: []string{appURL.Host}}).Register(protected)
+	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
+
+	// Minimum stock alerts: the routes, plus the worker and its listener in
+	// the background (see internal/alerts). Every alert that opens, changes
+	// or resolves goes to the hub as "alert.*", for the screens of its site.
+	alertsRepo := alerts.NewRepo(pool)
+	alerts.NewHandler(alerts.NewService(alertsRepo)).Register(protected)
+	alertsWorker := alerts.NewWorker(alertsRepo, alerts.NewBroadcastNotifier(hub), alerts.Config{})
+	var background sync.WaitGroup
+	background.Go(func() { alertsWorker.Run(ctx) })
+	background.Go(func() { alerts.NewListener(pool).Listen(ctx, alertsWorker.Signal, alertsWorker.RequestSweep) })
+
+	// "/" catches everything that did not match a more specific public route.
+	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.DevMode).Require(protected))
 
 	srv := &http.Server{
-		Addr:              ":" + port,
+		Addr:              ":" + cfg.Port,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	// Shutdown does not wait for WebSockets: closing the hub tells each open
+	// screen "going away", and they reconnect to the new server.
+	srv.RegisterOnShutdown(hub.Close)
 
 	go func() {
-		log.Printf("trazo api escuchando en :%s", port)
+		log.Printf("trazo api listening on :%s", cfg.Port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("error del servidor: %v", err)
+			log.Fatalf("server error: %v", err)
 		}
 	}()
 
 	<-ctx.Done()
-	log.Println("apagando servidor...")
+	log.Println("shutting down server...")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("error al apagar: %v", err)
+		log.Printf("error while shutting down: %v", err)
 	}
+	// ctx is already canceled, so the alerts worker and listener are stopping;
+	// wait for them before the pool closes (defer pool.Close above).
+	background.Wait()
 }
