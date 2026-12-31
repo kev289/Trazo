@@ -2,7 +2,7 @@
 
 An IMS (inventory management system) with a vector database to fix the poor traceability of consumables inventory. It is built for administrative and maintenance areas that keep their inventory in Excel or on paper today, without really knowing what they have, what they use and what they need to buy.
 
-The full specification (scope by version, data model, architecture and decisions) is in [docs/specification.md](docs/specification.md).
+The full specification (scope by version, data model, architecture and decisions) is in [docs/specification.md](docs/specification.md). Every library and tool, and where in the code each one is used, is mapped in [docs/tech-stack.md](docs/tech-stack.md).
 
 ## Goals
 
@@ -19,6 +19,7 @@ The full specification (scope by version, data model, architecture and decisions
 | Database | PostgreSQL with `pg_trgm` and `pgvector` |
 | Queries | `sqlc` (SQL to typed Go code) |
 | Frontend | React + Vite + TypeScript + TanStack Query + React Router + react-i18next, custom CSS |
+| Tests | Go `testing` (with a real Postgres) · Vitest + React Testing Library |
 | Local environment | Docker Compose |
 
 ## Architecture
@@ -49,8 +50,8 @@ trazo/
 │   ├── cmd/server/main.go        # server startup
 │   ├── internal/
 │   │   ├── products/             # handler.go, service.go, repo.go
-│   │   ├── movements/
-│   │   ├── sites/
+│   │   ├── movements/            # stock in/out, transfers and history
+│   │   ├── sites/                # list of sites
 │   │   ├── alerts/worker.go      # minimum stock check
 │   │   ├── auth/                 # sign-up, login, sessions and middleware
 │   │   ├── users/                # user management (admin only)
@@ -65,7 +66,8 @@ trazo/
 │       ├── i18n/                 # i18n setup and the es / en texts
 │       ├── lib/                  # HTTP client, error messages, number format
 │       ├── components/           # Dock, Logo, Layout, Field, LanguageSwitcher, loading and error states
-│       ├── features/             # auth, products, settings, movements, scanner
+│       ├── features/             # auth, products, movements, sites, settings, scanner
+│       ├── test/                 # Vitest setup and helpers (fake API)
 │       └── styles.css            # palette and styles
 └── docker-compose.yml            # Postgres with pg_trgm and pgvector
 ```
@@ -97,6 +99,9 @@ cd ../web
 npm install
 npm run dev
 # http://localhost:5173
+
+# Frontend tests (Vitest, no API or browser needed)
+npm test
 ```
 
 In development, Vite forwards `/api/*` to the API (`/api/products` → `localhost:8080/products`). That way the browser sees the frontend and the API as the same site and the session cookie works without setting up CORS.
@@ -121,6 +126,23 @@ curl -b cookies.txt localhost:8080/me
 
 **Dev mode** (`TRAZO_DEV_MODE=true`): accepts the `X-Org-ID` header on requests without a session, as before login existed (`scripts/smoke_products.sh` uses it), and the cookie goes without `Secure` so it works with `http://localhost`. It is off by default: never turn it on in production.
 
+## Movements
+
+Movements are the source of truth: the stock in `stock_levels` only changes inside the same transaction that records a movement.
+
+- `POST /movements` records a stock in (`in`), a stock out (`out`) or an adjustment (`adjustment`, admin only, with a note). For `in` and `out` the quantity is how many, always positive; the API stores outs as negative.
+- `POST /transfers` moves stock from one site to another: two rows (out at the origin, in at the destination) in one transaction, sharing a `transfer_id`.
+- `GET /movements?product_id=&site_id=&from=&to=&page=&limit=` is the history, newest first. `from` and `to` are RFC 3339 times; `to` is exclusive.
+- `GET /sites` lists the organization's sites.
+- Every movement carries an `idempotency_key` made by the client. Sending the same movement again with the same key answers `200` with `"replayed": true` and changes nothing; a new movement answers `201`.
+- A stock out larger than the stock answers `409 insufficient_stock` with `details.available`, and nothing is saved.
+- An operator only records at, and sees the history of, their own site.
+
+```bash
+curl -b cookies.txt -X POST localhost:8080/movements \
+  -d '{"product_id":"…","type":"out","quantity":2,"idempotency_key":"9b2f0c1e-7d4a-4c3b-a1e2-5f6d7c8b9a00"}'
+```
+
 ## Errors and translations
 
 Every API error has the same shape:
@@ -133,4 +155,4 @@ Every API error has the same shape:
 
 ## Status
 
-Under construction. Done: migrations, products, multi-tenant login, user management and the base frontend (sign-in, sign-up, products and settings) in Spanish and English. Next up: movements and sites.
+Under construction. Done: migrations, products, multi-tenant login, user management, movements (in, out, adjustments, transfers and history) and the frontend (sign-in, sign-up, products, movements and settings) in Spanish and English. Next up: managing sites and categories, minimum stock alerts, labels and WebSockets.

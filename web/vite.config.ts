@@ -1,4 +1,6 @@
-import { defineConfig } from 'vite'
+// defineConfig comes from vitest/config (and not from vite) so the same file
+// can also hold the "test" section: Vitest reuses Vite's plugins and settings.
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
@@ -15,5 +17,13 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
+  },
+  test: {
+    // jsdom: a browser simulated in Node (document, window, localStorage...),
+    // so components can be rendered without opening Chrome.
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    // Tests live next to the code they test: Thing.test.tsx beside Thing.tsx.
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })

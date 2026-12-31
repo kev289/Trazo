@@ -1,0 +1,64 @@
+# Tech stack map
+
+Every library and tool Trazo uses, what it is, why it is here and **where in the repository it is used**. Update this file whenever a dependency is added, removed or starts being used somewhere new.
+
+Versions are the ones pinned in `api/go.mod` and `web/package.json`.
+
+## Backend (`api/`)
+
+### Go standard library
+
+| Package | What it is | Why Trazo uses it | Where |
+|---------|------------|-------------------|-------|
+| `net/http` | HTTP server and router (`ServeMux` with methods and `{id}` wildcards since Go 1.22) | Learn the low level before adding a router; it is enough for the routes so far | `cmd/server/main.go` (two muxes: public and protected), every `internal/*/handler.go`, `internal/auth/middleware.go` |
+| `net/http/httptest` | A real HTTP server for tests | Integration tests call the routes end to end | `internal/auth/integration_test.go`, `internal/products/handler_test.go`, `internal/movements/integration_test.go` |
+| `encoding/json` | JSON encoding and decoding | Request and response bodies | `internal/platform/httpjson/httpjson.go` (shared `Write`, `WriteError`, `Decode`), `internal/products/schema.go` |
+| `context`, `os/signal` | Cancellation and graceful shutdown | The server stops cleanly on Ctrl+C or SIGTERM | `cmd/server/main.go` |
+| `sync` | Mutexes, `Once`, `WaitGroup` | The login rate limiter and the password helpers; the concurrency tests launch many requests at once | `internal/auth/limiter.go`, `internal/auth/password.go`, `internal/movements/integration_test.go` |
+| `testing` | Go's test runner (`go test`) | Unit and integration tests | every `*_test.go` |
+
+### Go modules
+
+| Module | What it is | Why Trazo uses it | Where |
+|--------|------------|-------------------|-------|
+| `github.com/jackc/pgx/v5` | PostgreSQL driver | The fastest Go driver for Postgres; sqlc generates code for it | **`pgxpool`** (connection pool): `internal/platform/db/db.go` (`Connect`, `InTx`), `internal/users/repo.go`, `internal/auth/repo.go`, `internal/movements/repo.go`. **`pgx.Tx`** (transactions): `internal/platform/db/db.go`, `internal/movements/repo.go` (movement + stock), `internal/users/repo.go` (deactivate). **`pgconn.PgError`** (reading Postgres error codes and constraint names): `internal/products/repo.go`, `internal/auth/repo.go`, `internal/movements/repo.go` |
+| `github.com/google/uuid` | UUID type and generator | Every id is a UUID; sqlc maps Postgres `uuid` to it (see `sqlc.yaml`) | Across all modules; `internal/movements/repo.go` creates the `transfer_id` |
+| `golang.org/x/crypto` (`bcrypt`) | Password hashing | A slow hash with the salt inside, so the database never holds passwords | `internal/auth/password.go` |
+
+### Tools (not imported by the code)
+
+| Tool | What it is | Why Trazo uses it | Where |
+|------|------------|-------------------|-------|
+| **sqlc** (v1.32) | Turns hand-written SQL into typed Go code | SQL stays visible and reviewable, and a typo in a column fails at generate time instead of in production | Config: `api/sqlc.yaml` (type overrides: `uuid` → `uuid.UUID`, `numeric` → `float64`, `timestamptz` → `time.Time`, nullable ones as pointers). Input: `api/db/queries/*.sql` (`auth`, `users`, `products`, `sites`, `movements`). Output (never edited by hand): `api/internal/platform/db/sqlcdb/`. Run `sqlc generate` in `api/` after changing a query or a migration |
+| **goose** (v3.30.2) | Database migrations | One file per migration with its Up and its Down; runs with `go run`, nothing to install | `api/db/migrations/0001` … `0004`. Command in the README |
+| **Docker Compose** | Runs the local database | Same Postgres for everyone in one command | `docker-compose.yml` |
+| **PostgreSQL 17** (`pgvector/pgvector:pg17` image) | The database | Transactions, constraints that protect the data, `pg_trgm` for fuzzy search and `pgvector` for later | `pg_trgm`: `db/migrations/0001_extensions.sql` and the search in `db/queries/products.sql`. `pgvector`: enabled, not used yet |
+
+## Frontend (`web/`)
+
+### Runtime libraries
+
+| Library | What it is | Why Trazo uses it | Where |
+|---------|------------|-------------------|-------|
+| **React** 19 | UI library | Components and hooks | Everything under `web/src/` |
+| **TanStack Query** 5 | Server state: fetching, cache, loading and error states, refetching | Data that lives in the API is never copied into local state; screens ask the cache and it keeps them fresh | Client and global error handling: `src/main.tsx` (`QueryClient`, `QueryCache`, `MutationCache`). **`useQuery`**: `features/auth/api.ts` (`useSession`), `features/products/api.ts` (`useProducts`, `useProduct`), `features/sites/api.ts` (`useSites`), `features/movements/api.ts` (`useHistory`). **`useMutation`**: `features/auth/api.ts` (login, signup, logout), `features/products/api.ts` (create, update), `features/movements/api.ts` (`useRecordMovement`, `useTransfer`, which invalidate `['movements']` and `['products']`). **`keepPreviousData`**: product list and movement history pagination |
+| **React Router** 8 | Routing in the browser | Pages with their own URL, search and filters in the URL | Route map: `src/App.tsx`. `BrowserRouter`: `src/main.tsx`. `useParams`, `useSearchParams`, `useNavigate`, `Link`, `NavLink`: `features/products/*Page.tsx`, `features/movements/MovementsPage.tsx` (`?product=`), `features/movements/MovementHistory.tsx`, `features/auth/*`, `components/Dock.tsx`, `components/Layout.tsx`. Tests use `MemoryRouter` in `src/test/utils.tsx` |
+| **i18next** + **react-i18next** | Translations | The UI in Spanish (default) and English; the API sends error codes and the frontend turns them into text | Setup: `src/i18n/index.ts`. Texts: `src/i18n/locales/es.ts` and `en.ts` (typed, so a missing key fails the build). `useTranslation`: every page and component. Error codes to text: `src/lib/errors.ts` |
+
+### Build and test tools
+
+| Tool | What it is | Why Trazo uses it | Where |
+|------|------------|-------------------|-------|
+| **Vite** 7 | Dev server and bundler | Fast reloads; the `/api` proxy means the session cookie works without CORS | `web/vite.config.ts` (`server.proxy` and the `test` section), `web/index.html` |
+| **@vitejs/plugin-react** | React support for Vite | JSX and fast refresh | `web/vite.config.ts` |
+| **TypeScript** 5 | Typed JavaScript | Types for the API responses and the translations | `web/tsconfig.json`; `npm run build` runs `tsc --noEmit` first, so tests are type-checked too |
+| **Vitest** 5 | Test runner built on Vite (same API as Jest: `describe`, `it`, `expect`, `vi`) | Reuses Vite's config, so tests understand the same imports and JSX | Config: `test` in `web/vite.config.ts`. Setup: `src/test/setup.ts`. Helpers (fake API with `vi.stubGlobal('fetch')`, providers, test data): `src/test/utils.tsx`. Tests live next to the code as `*.test.ts(x)`: `features/movements/MovementForm.test.tsx`, `features/movements/MovementHistory.test.tsx`, `features/movements/api.test.ts`, `features/products/ProductsPage.test.tsx`, `lib/idempotency.test.ts`. Run with `npm test` (or `npm run test:watch`) |
+| **jsdom** | A browser simulated in Node | Components render without opening Chrome | `environment: 'jsdom'` in `web/vite.config.ts` |
+| **React Testing Library** (`@testing-library/react`, `@testing-library/dom`) | Renders components and finds elements the way a person does (by label, role, text) | Tests check behavior, not implementation details | `render` in `src/test/utils.tsx`; `screen`, `within`, `waitFor` in every `*.test.tsx` |
+| **@testing-library/user-event** | Simulates real typing, clicks and keys | The movements form is meant for a scanner and a keyboard, so the tests type the code and press Enter | `features/movements/*.test.tsx`, `features/products/ProductsPage.test.tsx` |
+| **@testing-library/jest-dom** | Extra matchers: `toBeInTheDocument`, `toHaveValue`, `toHaveFocus`… | Readable assertions | Loaded once in `src/test/setup.ts` |
+
+### Not used (on purpose)
+
+- **Zustand** or another global store: there is no client-only state shared by many screens yet. Server data belongs to TanStack Query. It may come with the offline queue of movements.
+- **A CSS framework**: the styles are plain CSS with variables in `src/styles.css`.
