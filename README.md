@@ -58,6 +58,7 @@ trazo/
 │   │   ├── auth/                 # sign-up, login, sessions and middleware
 │   │   ├── users/                # user management (admin only)
 │   │   └── platform/             # config, db, httpjson, middleware
+│   ├── tests/integration/        # integration tests (real Postgres), one folder per module
 │   ├── db/
 │   │   ├── migrations/           # schema SQL
 │   │   ├── queries/              # SQL that sqlc reads
@@ -93,7 +94,7 @@ export TRAZO_APP_URL=http://localhost:5173   # goes inside the QR of the labels
 go run ./cmd/server
 # GET http://localhost:8080/health
 
-# Tests (the integration ones use the local database)
+# Tests (see "Tests" below)
 export TRAZO_TEST_DATABASE_URL="$DATABASE_URL"
 go test ./...
 
@@ -106,6 +107,17 @@ npm run dev
 # Frontend tests (Vitest, no API or browser needed)
 npm test
 ```
+
+## Tests
+
+| Kind | Where | How to run it (from `api/` or `web/`) |
+|------|-------|---------------------------------------|
+| Go unit tests | Next to the code: `api/internal/<module>/*_test.go` | `go test ./internal/...` |
+| Go integration tests | `api/tests/integration/<module>/`, split by topic; shared setup in `api/tests/integration/testutil/` | `TRAZO_TEST_DATABASE_URL=... go test ./tests/integration/...` (skipped without the variable) |
+| Frontend tests (Vitest) | Next to each screen: `web/src/**/*.test.ts(x)` | `npm test` |
+| End-to-end (browser) | `web/e2e/`, when Playwright is added | not yet |
+
+`go test ./...` runs both kinds of Go tests, and `go test -race ./...` also looks for data races. Each integration test creates its own organization with random ids and deletes it at the end, so they can share the development database.
 
 In development, Vite forwards `/api/*` to the API (`/api/products` → `localhost:8080/products`). That way the browser sees the frontend and the API as the same site and the session cookie works without setting up CORS.
 

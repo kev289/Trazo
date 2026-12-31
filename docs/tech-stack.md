@@ -11,14 +11,14 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | Package | What it is | Why Trazo uses it | Where |
 |---------|------------|-------------------|-------|
 | `net/http` | HTTP server and router (`ServeMux` with methods and `{id}` wildcards since Go 1.22) | Learn the low level before adding a router; it is enough for the routes so far | `cmd/server/main.go` (two muxes: public and protected), every `internal/*/handler.go`, `internal/auth/middleware.go` |
-| `net/http/httptest` | A real HTTP server for tests | Integration tests call the routes end to end | `internal/auth/integration_test.go`, `internal/products/handler_test.go`, `internal/products/search_test.go`, `internal/movements/integration_test.go`, `internal/labels/handler_test.go` and `integration_test.go`, `internal/categories/integration_test.go`, `internal/sites/integration_test.go` (an external `sites_test` package, so it can wire movements and users too) |
+| `net/http/httptest` | A real HTTP server for tests | Integration tests call the routes end to end; some unit tests call a handler with a fake store | Integration: `tests/integration/testutil/testutil.go` (`ServeAs`, a test server that plays the auth middleware) and every package under `tests/integration/`. Unit: `internal/labels/handler_test.go` |
 | `bytes`, `io` | Buffers and writers | The labels PDF is built in memory before answering, so a failure can still be a JSON error | `internal/labels/handler.go`, `internal/labels/render.go` (`Renderer.Render` writes to an `io.Writer`) |
 | `encoding/json` | JSON encoding and decoding | Request and response bodies | `internal/platform/httpjson/httpjson.go` (shared `Write`, `WriteError`, `Decode`), `internal/products/schema.go` |
 | `context`, `os/signal` | Cancellation and graceful shutdown | The server stops cleanly on Ctrl+C or SIGTERM | `cmd/server/main.go` |
 | `regexp` | Regular expressions | Checks the key of a template field (`^[a-z][a-z0-9_]{0,39}$`) | `internal/categories/schema.go` |
 | `slices` | Helpers for slices | Options of a template, sorting the sites a movement locks | `internal/categories/schema.go`, `internal/movements/repo.go` |
-| `sync` | Mutexes, `Once`, `WaitGroup` | The login rate limiter and the password helpers; the concurrency tests launch many requests at once | `internal/auth/limiter.go`, `internal/auth/password.go`, `internal/movements/integration_test.go` |
-| `testing` | Go's test runner (`go test`) | Unit and integration tests | every `*_test.go` |
+| `sync` | Mutexes, `Once`, `WaitGroup` | The login rate limiter and the password helpers; the concurrency tests launch many requests at once | `internal/auth/limiter.go`, `internal/auth/password.go`, `tests/integration/movements/idempotency_test.go`, `tests/integration/movements/concurrency_test.go`, `tests/integration/sites/deactivation_test.go` |
+| `testing` | Go's test runner (`go test`) | Unit and integration tests | Unit tests next to their code (`internal/*/*_test.go`); integration tests in `tests/integration/` (see "Where the tests live" below) |
 
 ### Go modules
 
@@ -73,6 +73,15 @@ Versions are the ones pinned in `api/go.mod` and `web/package.json`.
 | **React Testing Library** (`@testing-library/react`, `@testing-library/dom`) | Renders components and finds elements the way a person does (by label, role, text) | Tests check behavior, not implementation details | `render` in `src/test/utils.tsx`; `screen`, `within`, `waitFor` in every `*.test.tsx` |
 | **@testing-library/user-event** | Simulates real typing, clicks and keys | The movements form is meant for a scanner and a keyboard, so the tests type the code and press Enter | `features/movements/*.test.tsx`, `features/products/ProductsPage.test.tsx` |
 | **@testing-library/jest-dom** | Extra matchers: `toBeInTheDocument`, `toHaveValue`, `toHaveFocus`… | Readable assertions | Loaded once in `src/test/setup.ts` |
+
+## Where the tests live
+
+| Kind | Where | Runs with | Needs |
+|------|-------|-----------|-------|
+| Go unit tests | Next to the code they test, in the same package: `internal/<module>/*_test.go` (for example `service_test.go` next to `service.go`). This is the Go convention, and it lets them reach the package's internals | `go test ./internal/...` | Nothing |
+| Go integration tests | `api/tests/integration/<module>/`, one package per module (`auth`, `categories`, `labels`, `movements`, `products`, `sites`), split by topic (for example `movements/idempotency_test.go`, `concurrency_test.go`, `transfers_test.go`). They test from outside, through the HTTP routes and the exported API of each module. Shared setup (database, clean-up, test server, JSON requests) is in `tests/integration/testutil/` | `go test ./tests/integration/...` | Postgres with the migrations applied and `TRAZO_TEST_DATABASE_URL`; without it they are skipped |
+| Vitest component and unit tests | Next to each screen or module in `web/src/`, as `*.test.ts(x)` | `npm test` in `web/` | Nothing (fake API) |
+| End-to-end tests (browser) | `web/e2e/` when they are added (Playwright is not installed yet) | — | — |
 
 ### Not used (on purpose)
 
