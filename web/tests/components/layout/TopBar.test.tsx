@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe('TopBar', () => {
   it('switches to dark mode and remembers it', async () => {
-    renderWithProviders(<TopBar live="live" />)
+    renderWithProviders(<TopBar />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Cambiar a modo oscuro' }))
     expect(document.documentElement.dataset.theme).toBe('dark')
@@ -22,7 +22,7 @@ describe('TopBar', () => {
   })
 
   it('switches the language', async () => {
-    renderWithProviders(<TopBar live="live" />)
+    renderWithProviders(<TopBar />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Cambiar a English' }))
     expect(await screen.findByRole('button', { name: 'Switch to Español' })).toHaveTextContent('EN')

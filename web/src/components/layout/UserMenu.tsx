@@ -5,7 +5,8 @@ import { useUserMenu } from './useUserMenu'
 import { ui } from '@/lib/ui'
 
 // UserMenu, in the top bar: who is signed in (name and role) and sign out.
-// On a phone the button keeps only the icon; the menu still shows who it is.
+// On a phone, and on a screen with little room beside the dock, the button
+// keeps only the icon; the menu still shows who it is.
 export function UserMenu() {
   const { t } = useTranslation()
   const { user, popover, signOut, pending } = useUserMenu()
@@ -20,15 +21,15 @@ export function UserMenu() {
       <button
         ref={popover.trigger}
         type="button"
-        className="inline-flex min-h-control min-w-control items-center justify-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-fg hover:bg-hover max-md:px-0 [&_svg]:size-[18px] [&_svg]:shrink-0"
+        className="inline-flex min-h-control min-w-control items-center justify-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-fg hover:bg-hover max-md:px-0 xl:max-[80rem]:px-0 [&_svg]:size-[18px] [&_svg]:shrink-0"
         aria-expanded={popover.open}
         aria-controls={popover.open ? panelId : undefined}
         aria-label={t('userMenu.label', { who })}
         onClick={popover.toggle}
       >
         <UserIcon />
-        <span className="max-w-[260px] truncate max-md:hidden">{who}</span>
-        <span className="grid max-md:hidden">
+        <span className="max-w-[180px] truncate max-md:hidden xl:max-[80rem]:hidden min-[90rem]:max-w-[260px]">{who}</span>
+        <span className="grid max-md:hidden xl:max-[80rem]:hidden">
           <ChevronIcon />
         </span>
       </button>

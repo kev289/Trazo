@@ -65,7 +65,7 @@ export function KioskPage() {
     : undefined
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1180px] flex-col px-[max(20px,3vw)] pb-7 pt-5">
+    <div className="mx-auto flex min-h-screen max-w-[1180px] flex-col px-[max(20px,3vw)] pb-20 pt-5">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 [&>svg]:size-[34px] [&>h1]:text-xl">
           <Logo variant="icon" />
@@ -171,10 +171,8 @@ export function KioskPage() {
         )}
       </main>
 
-      <footer className="flex flex-wrap justify-between gap-3 border-t border-line pt-4 text-sm text-muted">
-        <span>{t('kiosk.hint')}</span>
-        <LiveStatus status={live} />
-      </footer>
+      <footer className="border-t border-line pt-4 text-sm text-muted">{t('kiosk.hint')}</footer>
+      <LiveStatus status={live} />
     </div>
   )
 }

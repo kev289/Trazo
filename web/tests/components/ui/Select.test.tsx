@@ -115,6 +115,11 @@ describe('Select', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
 
+  it('does not show another option for a value that is not in the list', () => {
+    render(<Select id="stale" value="gone" options={options} onChange={() => {}} />)
+    expect(screen.getByRole('combobox')).toHaveTextContent('—')
+  })
+
   it('walks through the options of a repeated letter', () => {
     expect(findTyped(options, 'b', 0)).toBe(2)
     expect(findTyped(options, 'bb', 2)).toBe(3)

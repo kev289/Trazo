@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CheckIcon, ChevronIcon } from './Icons'
 import { useSelect, type SelectOption } from '@/hooks/useSelect'
 
@@ -16,6 +17,7 @@ type Props = {
 }
 
 export function Select({ id, value, options, onChange, disabled, ...aria }: Props) {
+  const { t } = useTranslation()
   const select = useSelect(options, value, onChange)
   const listId = useId()
   const optionId = (index: number) => `${listId}-${index}`
@@ -46,7 +48,8 @@ export function Select({ id, value, options, onChange, disabled, ...aria }: Prop
         onBlur={select.onBlur}
         {...aria}
       >
-        <span className="truncate">{options[Math.max(select.selected, 0)]?.label}</span>
+        <span className="truncate">{/* A value that is not (yet) in the list must not pass for another one. */}
+          {options[select.selected]?.label ?? t('common.none')}</span>
         <ChevronIcon />
       </button>
       {select.open && (

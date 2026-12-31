@@ -74,7 +74,7 @@ The dark theme follows the device until the person picks one with the toggle in 
 
 ## Navigation
 
-Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. A top bar in its own row under the dock, aligned to the right (on phones it is the first row, and wraps), holds the live sign, ES / EN, the theme toggle, the site selector and the user menu (name, role and sign out). No sidebar.
+Floating dock on top (Home, Products, Movements, Scan, Labels, Alerts with a count, Settings); icons grow under the mouse and the current section has a teal dot. On phones it sits at the bottom and does not grow. On a wide screen the site selector sits in the top left corner and ES / EN, the theme toggle and the user menu (name, role and sign out) in the top right one, at both sides of the dock; below 1100 px they are one row (under the dock, or first on a phone). The live sign stays fixed in the bottom right corner, also in the kiosk. No sidebar.
 
 ## Screens of v0.2.0
 
