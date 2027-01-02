@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { useSession, useSignup, type SignupInput } from '@/features/auth/api'
+import { useAuthConfig, useSession, useSignup, type SignupInput } from '@/features/auth/api'
 import { AuthFrame } from '@/features/auth/components/AuthFrame'
 import { Field } from '@/components/ui/Field'
 import { ApiError } from '@/lib/api'
@@ -18,6 +18,7 @@ export function SignupPage() {
   const { t } = useTranslation()
   const session = useSession()
   const signup = useSignup()
+  const config = useAuthConfig()
   const navigate = useNavigate()
 
   // Here the form is a single object instead of one useState per field,
@@ -27,6 +28,18 @@ export function SignupPage() {
 
   if (session.data) {
     return <Navigate to="/products" replace />
+  }
+
+  // Closed sign-up: companies are created by Trazo and people are invited.
+  if (config.isSuccess && !config.data.signup_enabled) {
+    return (
+      <AuthFrame title={t('auth.signup.title')}>
+        <p className={ui.notice('info')}>{t('auth.signup.closed')}</p>
+        <p className="mt-5 text-center text-sm">
+          {t('auth.signup.haveAccount')} <Link to="/login">{t('auth.signup.loginLink')}</Link>
+        </p>
+      </AuthFrame>
+    )
   }
 
   // change returns an onChange for the given field.

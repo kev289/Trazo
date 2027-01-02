@@ -19,6 +19,8 @@ import { PurchaseListsPage } from '@/features/purchases/pages/PurchaseListsPage'
 import { InvoicePage } from '@/features/invoices/pages/InvoicePage'
 import { InvoicesPage } from '@/features/invoices/pages/InvoicesPage'
 import { SecurityPage } from '@/features/security/pages/SecurityPage'
+import { InvitePage } from '@/features/people/pages/InvitePage'
+import { PeoplePage } from '@/features/people/pages/PeoplePage'
 import { MovementPanelProvider } from '@/features/movements/components/MovementPanel'
 import { QrRedirect } from '@/features/scanner/pages/QrRedirect'
 import { ScannerPage } from '@/features/scanner/pages/ScannerPage'
@@ -45,6 +47,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      {/* The link of an invitation: public, the person has no session yet. */}
+      <Route path="/invite/:token" element={<InvitePage />} />
 
       <Route element={<ProtectedRoute />}>
         {/* The link inside the QR of a printed label. Keep it stable. */}
@@ -68,6 +72,7 @@ export default function App() {
             <Route path="/settings/sites" element={<AdminOnly><SitesPage /></AdminOnly>} />
             <Route path="/settings/data" element={<AdminOnly><DataPage /></AdminOnly>} />
             <Route path="/settings/security" element={<SecurityPage />} />
+            <Route path="/settings/people" element={<AdminOnly><PeoplePage /></AdminOnly>} />
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/purchases" element={<AdminOnly><PurchaseListsPage /></AdminOnly>} />
             <Route path="/purchases/:id" element={<AdminOnly><PurchaseListPage /></AdminOnly>} />

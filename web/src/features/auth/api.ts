@@ -48,6 +48,16 @@ export function useSession() {
   })
 }
 
+// useAuthConfig asks whether the public sign-up is open. Until the answer
+// arrives, or if it fails, the screens take it as closed.
+export function useAuthConfig() {
+  return useQuery({
+    queryKey: ['auth', 'config'],
+    queryFn: () => api<{ signup_enabled: boolean }>('/auth/config'),
+    staleTime: Infinity,
+  })
+}
+
 // useLogin sends email and password. If it works, the API sets the cookie and
 // we store the profile in the cache: that way /me is not requested again.
 export function useLogin() {

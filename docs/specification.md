@@ -304,7 +304,10 @@ REST with JSON. Draft of the v1 routes:
 | Method | Route | Use |
 |--------|-------|-----|
 | `GET` | `/health` | Server status |
-| `POST` | `/auth/signup` | Create a company, its first site and admin (leaves the session started) |
+| `POST` | `/auth/signup` | Create a company, its first site and admin (leaves the session started); only with `TRAZO_SIGNUP_ENABLED=true`, otherwise 403 `signup_closed` |
+| `GET` | `/auth/config` | What the sign-in screens need before a session (`signup_enabled`) |
+| `POST` | `/invitations` | Invite an email as admin or as operator of a site (admin); the answer carries the link, once. `GET /invitations` lists the pending ones, `DELETE /invitations/{id}` cancels one |
+| `GET` | `/auth/invitations/{token}` | What an invitation link is for (public); `POST /auth/invitations/{token}/accept` with name and password creates the user and opens the session |
 | `POST` | `/auth/login` | Sign in |
 | `POST` | `/auth/logout` | Sign out |
 | `GET` | `/me` | User, organization and site of the session |
@@ -450,6 +453,7 @@ Maintenance is the first niche. Inside, the product stays generic, so the same f
    - Sessions with an idle timeout and renewal, revoked when the password changes, plus "sign out everywhere". Done: a session ends after 7 days without use and 30 days after the login; its expiry and the cookie move forward while it is used (at most once an hour). Settings → Security changes the password (the other sessions close) and signs out on every device.
    - Security headers: CSP, HSTS and `X-Frame-Options`. Done on the API (`internal/platform/middleware`). The web app's headers go in the web server that serves the build, at deploy time: `Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-kdcLs27+zTr1ZHzG8lilImz+a8toIwZaieBsPutHRnE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (the hash is the theme script in `web/index.html`: it changes if that script changes; inline styles are React's `style` props), plus `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: same-origin`.
    - A sign-in audit log (who, when, from where, success or failure). Done: `auth_events`, shown to admins in Settings → Security; it also keeps password changes and "sign out everywhere".
+   - **Access and roles.** Sign-up closed: `POST /auth/signup` only works with `TRAZO_SIGNUP_ENABLED=true` (on in `.env.example` for your machine, off in production). A company admin invites people by email from Settings → People: Trazo makes a link (shown once, valid 7 days, only its hash is stored) and the person picks their name and password; one pending invitation per email in all of Trazo; accepting is one transaction, so the link makes one user. Operators without email are still added with a badge for the kiosk. Sign-in stays email + password, with the email unique in all of Trazo. Trazo does not mail the link yet (that comes with the password reset by email).
    - Later: TOTP two-factor sign-in and password reset by email.
 4. **Hierarchical locations.** The location tree described below.
 5. **Assets, tool loans and maintenance kits.**

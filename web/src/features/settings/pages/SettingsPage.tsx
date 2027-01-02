@@ -52,6 +52,10 @@ export function SettingsPage() {
           <h2>{t('settings.organization')}</h2>
           <ul className="m-0 grid list-none gap-3 p-0 [&_a]:font-semibold">
             <li>
+              <Link to="/settings/people">{t('people.title')}</Link>
+              <p className="text-muted">{t('settings.peopleHint')}</p>
+            </li>
+            <li>
               <Link to="/settings/categories">{t('categories.title')}</Link>
               <p className="text-muted">{t('settings.categoriesHint')}</p>
             </li>

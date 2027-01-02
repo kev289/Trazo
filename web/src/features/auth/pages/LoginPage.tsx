@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { useLogin, useSession } from '@/features/auth/api'
+import { useAuthConfig, useLogin, useSession } from '@/features/auth/api'
 import { AuthFrame } from '@/features/auth/components/AuthFrame'
 import { Field } from '@/components/ui/Field'
 import { errorMessage } from '@/lib/errors'
@@ -11,6 +11,7 @@ export function LoginPage() {
   const { t } = useTranslation()
   const session = useSession()
   const login = useLogin()
+  const config = useAuthConfig()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -66,8 +67,15 @@ export function LoginPage() {
         </button>
       </form>
 
+      {/* With the sign-up closed, people come in by an invitation from their admin. */}
       <p className="mt-5 text-center text-sm">
-        {t('auth.login.noAccount')} <Link to="/signup">{t('auth.login.signupLink')}</Link>
+        {config.data?.signup_enabled ? (
+          <>
+            {t('auth.login.noAccount')} <Link to="/signup">{t('auth.login.signupLink')}</Link>
+          </>
+        ) : (
+          <span className="text-muted">{t('auth.login.inviteOnly')}</span>
+        )}
       </p>
     </AuthFrame>
   )
