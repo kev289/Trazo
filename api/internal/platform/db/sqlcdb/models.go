@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Category struct {
@@ -79,6 +80,48 @@ type Product struct {
 	Barcode     *string
 	CreatedAt   time.Time
 	TargetStock *float64
+}
+
+type PurchaseInvoice struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	SiteID       uuid.UUID
+	Number       string
+	Cufe         string
+	IssueDate    pgtype.Date
+	Currency     string
+	SupplierNit  string
+	SupplierName string
+	BuyerNit     *string
+	Subtotal     float64
+	TaxTotal     float64
+	Total        float64
+	FileName     string
+	FileContent  []byte
+	Status       string
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
+	ReceivedBy   *uuid.UUID
+	ReceivedAt   *time.Time
+}
+
+type PurchaseInvoiceLine struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	InvoiceID     uuid.UUID
+	LineNumber    int32
+	Description   string
+	SellerCode    *string
+	StandardCode  *string
+	Quantity      float64
+	UnitCode      *string
+	UnitPrice     float64
+	LineTotal     float64
+	TaxAmount     float64
+	TaxPercent    float64
+	ProductID     *uuid.UUID
+	EntryQuantity *float64
+	MovementID    *uuid.UUID
 }
 
 type PurchaseList struct {

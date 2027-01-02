@@ -19,6 +19,7 @@ import (
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/categories"
 	"github.com/kev289/trazo/api/internal/counts"
+	"github.com/kev289/trazo/api/internal/invoices"
 	"github.com/kev289/trazo/api/internal/labels"
 	"github.com/kev289/trazo/api/internal/movements"
 	"github.com/kev289/trazo/api/internal/platform/config"
@@ -96,6 +97,10 @@ func main() {
 	countsSvc := counts.NewService(counts.NewRepo(pool))
 	countsSvc.PublishTo(hub)
 	counts.NewHandler(countsSvc).Register(protected)
+	// Supplier invoices (DIAN electronic invoices): their lines become entries.
+	invoicesSvc := invoices.NewService(invoices.NewRepo(pool))
+	invoicesSvc.PublishTo(hub)
+	invoices.NewHandler(invoicesSvc).Register(protected)
 
 	// Minimum stock alerts: the routes, plus the worker and its listener in
 	// the background (see internal/alerts). Every alert that opens, changes
