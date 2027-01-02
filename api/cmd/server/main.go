@@ -18,6 +18,7 @@ import (
 	"github.com/kev289/trazo/api/internal/alerts"
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/categories"
+	"github.com/kev289/trazo/api/internal/counts"
 	"github.com/kev289/trazo/api/internal/labels"
 	"github.com/kev289/trazo/api/internal/movements"
 	"github.com/kev289/trazo/api/internal/platform/config"
@@ -91,6 +92,10 @@ func main() {
 	sheetsSvc := sheets.NewService(sheets.NewRepo(pool))
 	sheetsSvc.PublishTo(hub)
 	sheets.NewHandler(sheetsSvc).Register(protected)
+	// Physical counts: confirming one records its differences as adjustments.
+	countsSvc := counts.NewService(counts.NewRepo(pool))
+	countsSvc.PublishTo(hub)
+	counts.NewHandler(countsSvc).Register(protected)
 
 	// Minimum stock alerts: the routes, plus the worker and its listener in
 	// the background (see internal/alerts). Every alert that opens, changes

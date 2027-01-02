@@ -18,6 +18,34 @@ type Category struct {
 	CreatedAt       time.Time
 }
 
+type Count struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	SiteID         uuid.UUID
+	Kind           string
+	CategoryID     *uuid.UUID
+	LocationPrefix *string
+	Note           *string
+	Status         string
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	ClosedBy       *uuid.UUID
+	ClosedAt       *time.Time
+}
+
+type CountLine struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	CountID          uuid.UUID
+	ProductID        uuid.UUID
+	ExpectedQuantity float64
+	CountedQuantity  *float64
+	SystemQuantity   *float64
+	CountedBy        *uuid.UUID
+	CountedAt        *time.Time
+	MovementID       *uuid.UUID
+}
+
 type Movement struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID
