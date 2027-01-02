@@ -1,4 +1,5 @@
-// HTTP layer of the auth module: sign-up, login, logout and GET /me.
+// HTTP layer of the auth module: sign-up, login, logout, GET /me, the
+// password change and the sign-in log.
 package auth
 
 import (
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kev289/trazo/api/internal/platform/clientip"
 	"github.com/kev289/trazo/api/internal/platform/httpjson"
 )
 
@@ -16,11 +18,22 @@ import (
 type Handler struct {
 	svc     *Service
 	cookies cookies
+	ip      clientip.Resolver
 }
 
-// NewHandler builds the handler. secureCookie must be true in production.
-func NewHandler(svc *Service, secureCookie bool) *Handler {
-	return &Handler{svc: svc, cookies: cookies{secure: secureCookie}}
+// Options of the handler. SecureCookie must be true in production; IP says
+// how to read the client's address (behind a proxy or not).
+type Options struct {
+	SecureCookie bool
+	IP           clientip.Resolver
+}
+
+func NewHandler(svc *Service, opts Options) *Handler {
+	return &Handler{svc: svc, cookies: cookies{secure: opts.SecureCookie}, ip: opts.IP}
+}
+
+func (h *Handler) client(r *http.Request) Client {
+	return Client{IP: h.ip.IP(r), UserAgent: r.UserAgent()}
 }
 
 // Register adds the routes. They go in two muxes:
@@ -33,6 +46,9 @@ func (h *Handler) Register(public, protected *http.ServeMux) {
 	// expired, so the browser still drops the cookie.
 	public.HandleFunc("POST /auth/logout", h.logout)
 	protected.HandleFunc("GET /me", h.me)
+	protected.HandleFunc("POST /me/password", h.changePassword)
+	protected.HandleFunc("POST /auth/logout-all", h.logoutAll)
+	protected.HandleFunc("GET /security/events", RequireRole(RoleAdmin, h.events))
 }
 
 // POST /auth/signup
@@ -42,12 +58,12 @@ func (h *Handler) signup(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	token, profile, err := h.svc.Signup(r.Context(), in)
+	session, profile, err := h.svc.Signup(r.Context(), in, h.client(r))
 	if err != nil {
 		respondError(w, err)
 		return
 	}
-	h.cookies.set(w, token, sessionDuration)
+	h.cookies.set(w, session.Token, session.Expires)
 	httpjson.Write(w, http.StatusCreated, profile)
 }
 
@@ -58,12 +74,12 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	token, profile, err := h.svc.Login(r.Context(), in)
+	session, profile, err := h.svc.Login(r.Context(), in, h.client(r))
 	if err != nil {
 		respondError(w, err)
 		return
 	}
-	h.cookies.set(w, token, sessionDuration)
+	h.cookies.set(w, session.Token, session.Expires)
 	httpjson.Write(w, http.StatusOK, profile)
 }
 
@@ -95,6 +111,51 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	httpjson.Write(w, http.StatusOK, profile)
 }
 
+// POST /me/password: changes the password and closes the user's other sessions.
+func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
+	session, ok := SessionFrom(r.Context())
+	if !ok || session.UserID == uuid.Nil {
+		httpjson.WriteError(w, http.StatusUnauthorized, "no_session", ErrNoSession.Error())
+		return
+	}
+	var in PasswordInput
+	if err := httpjson.Decode(w, r, &in); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	if err := h.svc.ChangePassword(r.Context(), session, tokenFrom(r), in, h.client(r)); err != nil {
+		respondError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /auth/logout-all: signs the user out on every device, this one too.
+func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
+	session, ok := SessionFrom(r.Context())
+	if !ok || session.UserID == uuid.Nil {
+		httpjson.WriteError(w, http.StatusUnauthorized, "no_session", ErrNoSession.Error())
+		return
+	}
+	if err := h.svc.LogoutAll(r.Context(), session, h.client(r)); err != nil {
+		respondError(w, err)
+		return
+	}
+	h.cookies.clear(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /security/events: the organization's sign-in log (admins).
+func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
+	session, _ := SessionFrom(r.Context())
+	events, err := h.svc.Events(r.Context(), session.OrgID)
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, map[string]any{"events": events})
+}
+
 // respondError turns the module's errors into HTTP codes.
 func respondError(w http.ResponseWriter, err error) {
 	var valErr *ValidationError
@@ -112,6 +173,8 @@ func respondError(w http.ResponseWriter, err error) {
 		// Retry-After tells the client how many seconds to wait.
 		w.Header().Set("Retry-After", strconv.Itoa(int(attemptsErr.Wait.Seconds())+1))
 		httpjson.WriteError(w, http.StatusTooManyRequests, "too_many_attempts", err.Error())
+	case errors.Is(err, errInvalidSession):
+		httpjson.WriteError(w, http.StatusUnauthorized, "no_session", "sign in to continue")
 	case errors.Is(err, ErrEmailInUse):
 		httpjson.WriteError(w, http.StatusConflict, "email_in_use", err.Error())
 	default:

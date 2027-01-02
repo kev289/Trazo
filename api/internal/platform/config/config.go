@@ -24,6 +24,12 @@ type Config struct {
 	// production it must be the real domain: a label printed with the wrong
 	// one points nowhere. By default, the Vite dev server.
 	AppURL string
+
+	// TrustProxy is turned on with TRAZO_TRUST_PROXY=true when the API runs
+	// behind a reverse proxy (Caddy, nginx): the client's address is then read
+	// from X-Forwarded-For, for the rate limits and the sign-in log. Without a
+	// proxy it must stay off, or anyone could pick the address they want.
+	TrustProxy bool
 }
 
 // Load reads the environment variables. It returns an error if something
@@ -34,6 +40,7 @@ func Load() (Config, error) {
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		DevMode:     os.Getenv("TRAZO_DEV_MODE") == "true",
 		AppURL:      strings.TrimRight(os.Getenv("TRAZO_APP_URL"), "/"),
+		TrustProxy:  os.Getenv("TRAZO_TRUST_PROXY") == "true",
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"

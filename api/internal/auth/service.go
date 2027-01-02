@@ -12,16 +12,28 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/kev289/trazo/api/internal/platform/ratelimit"
 )
 
-// sessionDuration is how long a session lasts from login. After that the user
-// has to sign in again.
-const sessionDuration = 7 * 24 * time.Hour
-
-// Failed login limit: 5 per email every 15 minutes.
+// A session ends after sessionIdle without being used, and never lasts more
+// than sessionMax from the login, used or not. While it is used, its expiry
+// moves forward, at most once every sessionRenewEvery (so a request does not
+// always write to the database).
 const (
-	maxLoginFailures   = 5
-	loginFailureWindow = 15 * time.Minute
+	sessionIdle       = 7 * 24 * time.Hour
+	sessionMax        = 30 * 24 * time.Hour
+	sessionRenewEvery = time.Hour
+)
+
+// The limits of the sign-in and of the password change. Failed logins count
+// per email (someone trying passwords on one account) and per IP (someone
+// trying one password on many accounts). A whole office can share one IP, so
+// that limit is higher.
+var (
+	loginEmailRule = ratelimit.Rule{Bucket: "login_email", Max: 5, Window: 15 * time.Minute}
+	loginIPRule    = ratelimit.Rule{Bucket: "login_ip", Max: 50, Window: 15 * time.Minute}
+	passwordRule   = ratelimit.Rule{Bucket: "password_user", Max: 5, Window: 15 * time.Minute}
 )
 
 // DefaultSiteName is the name of the first site when sign-up does not send one.
@@ -68,6 +80,46 @@ type LoginInput struct {
 	Password string `json:"password"`
 }
 
+// PasswordInput is the body of POST /me/password.
+type PasswordInput struct {
+	Current string `json:"current_password"`
+	New     string `json:"new_password"`
+}
+
+// Client is where a request comes from: it goes in the session and in the
+// sign-in log.
+type Client struct {
+	IP        string
+	UserAgent string
+}
+
+// Event is one line of the sign-in log (GET /security/events).
+type Event struct {
+	ID        uuid.UUID  `json:"id"`
+	Kind      string     `json:"kind"`
+	Email     *string    `json:"email"`
+	IP        *string    `json:"ip"`
+	UserAgent *string    `json:"user_agent"`
+	CreatedAt time.Time  `json:"created_at"`
+	UserID    *uuid.UUID `json:"user_id"`
+	UserName  *string    `json:"user_name"`
+}
+
+// Kinds of event in the log (the same as the CHECK on auth_events).
+const (
+	EventLoginOK         = "login_ok"
+	EventLoginFailed     = "login_failed"
+	EventLoginBlocked    = "login_blocked"
+	EventPasswordChanged = "password_changed"
+	EventLogoutAll       = "logout_all"
+)
+
+// NewSession is a session just opened: the token for the cookie and when it expires.
+type NewSession struct {
+	Token   string
+	Expires time.Time
+}
+
 // Ref is an id with its name (organization or site).
 type Ref struct {
 	ID   uuid.UUID `json:"id"`
@@ -92,17 +144,13 @@ type Profile struct {
 
 // Service holds the auth rules.
 type Service struct {
-	repo     *Repo
-	attempts *limiter
-	now      func() time.Time
+	repo   *Repo
+	limits *ratelimit.Limiter
+	now    func() time.Time
 }
 
 func NewService(repo *Repo) *Service {
-	return &Service{
-		repo:     repo,
-		attempts: newLimiter(maxLoginFailures, loginFailureWindow),
-		now:      time.Now,
-	}
+	return &Service{repo: repo, limits: ratelimit.New(repo.pool), now: time.Now}
 }
 
 // Signup creates a new company with its admin and leaves the session started.
@@ -112,55 +160,68 @@ func NewService(repo *Repo) *Service {
 // it does reveal which emails have an account. Closing that needs email
 // verification (sending a link) before creating the company, plus an attempt
 // limit.
-func (s *Service) Signup(ctx context.Context, in SignupInput) (string, Profile, error) {
+func (s *Service) Signup(ctx context.Context, in SignupInput, client Client) (NewSession, Profile, error) {
 	clean, err := validateSignup(in)
 	if err != nil {
-		return "", Profile{}, err
+		return NewSession{}, Profile{}, err
 	}
 
 	orgID, userID, err := s.repo.SignupCompany(ctx, clean)
 	if err != nil {
-		return "", Profile{}, err
+		return NewSession{}, Profile{}, err
 	}
 
-	token, err := s.newSession(ctx, orgID, userID)
+	session, err := s.newSession(ctx, orgID, userID, client)
 	if err != nil {
-		return "", Profile{}, err
+		return NewSession{}, Profile{}, err
 	}
 	profile, err := s.repo.Profile(ctx, orgID, userID)
-	return token, profile, err
+	return session, profile, err
 }
 
-// Login checks email and password and creates a session.
-func (s *Service) Login(ctx context.Context, in LoginInput) (string, Profile, error) {
+// Login checks email and password and creates a session. Every attempt goes
+// to the sign-in log of the account's organization.
+func (s *Service) Login(ctx context.Context, in LoginInput, client Client) (NewSession, Profile, error) {
 	email, err := NormalizeEmail(in.Email)
 	if err != nil {
 		// A malformed email cannot have an account: the usual error.
-		return "", Profile{}, ErrInvalidCredentials
+		return NewSession{}, Profile{}, ErrInvalidCredentials
 	}
 
-	if blocked, wait := s.attempts.blocked(email); blocked {
-		return "", Profile{}, &TooManyAttemptsError{Wait: wait}
+	for _, check := range []struct {
+		rule ratelimit.Rule
+		key  string
+	}{{loginEmailRule, email}, {loginIPRule, client.IP}} {
+		res, err := s.limits.Blocked(ctx, check.rule, check.key)
+		if err != nil {
+			log.Printf("auth: reading the login limit: %v", err)
+		}
+		if !res.Allowed {
+			s.logAttempt(ctx, email, EventLoginBlocked, client)
+			return NewSession{}, Profile{}, &TooManyAttemptsError{Wait: res.RetryAfter}
+		}
 	}
 
 	c, err := s.repo.Credentials(ctx, email)
 	switch {
 	case errors.Is(err, errEmailNotFound):
 		passwordMatches(dummyHash(), in.Password) // spend the same time (see dummyHash)
-		s.attempts.fail(email)
-		return "", Profile{}, ErrInvalidCredentials
+		s.failLogin(ctx, email, nil, client)
+		return NewSession{}, Profile{}, ErrInvalidCredentials
 	case err != nil:
-		return "", Profile{}, err
+		return NewSession{}, Profile{}, err
 	}
 
 	// The password is compared even if the user is deactivated, so that it
 	// takes the same time in every case.
 	ok := passwordMatches(c.PasswordHash, in.Password)
 	if !ok || !c.Active {
-		s.attempts.fail(email)
-		return "", Profile{}, ErrInvalidCredentials
+		s.failLogin(ctx, email, &c, client)
+		return NewSession{}, Profile{}, ErrInvalidCredentials
 	}
-	s.attempts.succeed(email)
+	if err := s.limits.Reset(ctx, loginEmailRule, email); err != nil {
+		log.Printf("auth: clearing the login limit: %v", err)
+	}
 
 	// We use each login to sweep expired sessions. If it fails it is not a big
 	// deal: only some garbage stays in the table.
@@ -168,12 +229,49 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (string, Profile, er
 		log.Printf("auth: deleting expired sessions: %v", err)
 	}
 
-	token, err := s.newSession(ctx, c.OrgID, c.UserID)
+	session, err := s.newSession(ctx, c.OrgID, c.UserID, client)
 	if err != nil {
-		return "", Profile{}, err
+		return NewSession{}, Profile{}, err
 	}
+	s.log(ctx, &c.OrgID, &c.UserID, &email, EventLoginOK, client)
 	profile, err := s.repo.Profile(ctx, c.OrgID, c.UserID)
-	return token, profile, err
+	return session, profile, err
+}
+
+// failLogin counts a failed login for the email and the IP, and logs it in the
+// organization of the account when the email has one.
+func (s *Service) failLogin(ctx context.Context, email string, c *credentials, client Client) {
+	for _, hit := range []struct {
+		rule ratelimit.Rule
+		key  string
+	}{{loginEmailRule, email}, {loginIPRule, client.IP}} {
+		if _, err := s.limits.Hit(ctx, hit.rule, hit.key); err != nil {
+			log.Printf("auth: counting a failed login: %v", err)
+		}
+	}
+	if c == nil {
+		s.log(ctx, nil, nil, &email, EventLoginFailed, client)
+		return
+	}
+	s.log(ctx, &c.OrgID, &c.UserID, &email, EventLoginFailed, client)
+}
+
+// logAttempt logs a login that did not get to check the password.
+func (s *Service) logAttempt(ctx context.Context, email, kind string, client Client) {
+	c, err := s.repo.Credentials(ctx, email)
+	if err != nil {
+		s.log(ctx, nil, nil, &email, kind, client)
+		return
+	}
+	s.log(ctx, &c.OrgID, &c.UserID, &email, kind, client)
+}
+
+// log writes one event. The log helps, but a failure to write it does not
+// stop the sign-in.
+func (s *Service) log(ctx context.Context, orgID, userID *uuid.UUID, email *string, kind string, client Client) {
+	if err := s.repo.LogEvent(ctx, orgID, userID, email, kind, client); err != nil {
+		log.Printf("auth: writing the sign-in log: %v", err)
+	}
 }
 
 // Logout deletes the token's session. If the token does not exist, nothing happens.
@@ -181,10 +279,77 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.repo.DeleteSession(ctx, hashToken(token))
 }
 
+// LogoutAll closes every session of the user, this one included.
+func (s *Service) LogoutAll(ctx context.Context, session Session, client Client) error {
+	if err := s.repo.DeleteUserSessions(ctx, session.OrgID, session.UserID); err != nil {
+		return err
+	}
+	s.log(ctx, &session.OrgID, &session.UserID, nil, EventLogoutAll, client)
+	return nil
+}
+
+// ChangePassword checks the current password, saves the new one and closes
+// the user's other sessions: whoever had the old password is out. The
+// session that made the change stays open.
+func (s *Service) ChangePassword(ctx context.Context, session Session, token string, in PasswordInput, client Client) error {
+	key := session.UserID.String()
+	if res, err := s.limits.Blocked(ctx, passwordRule, key); err != nil {
+		log.Printf("auth: reading the password limit: %v", err)
+	} else if !res.Allowed {
+		return &TooManyAttemptsError{Wait: res.RetryAfter}
+	}
+	if problem := ValidatePassword(in.New); problem != "" {
+		return &ValidationError{Fields: map[string]string{"new_password": problem}}
+	}
+	hash, err := s.repo.PasswordHash(ctx, session.OrgID, session.UserID)
+	if err != nil {
+		return err
+	}
+	if hash == "" {
+		// An operator without email signs in with a badge: there is no password.
+		return &ValidationError{Fields: map[string]string{"current_password": "no_password"}}
+	}
+	if !passwordMatches(hash, in.Current) {
+		if _, err := s.limits.Hit(ctx, passwordRule, key); err != nil {
+			log.Printf("auth: counting a failed password change: %v", err)
+		}
+		return &ValidationError{Fields: map[string]string{"current_password": "wrong_password"}}
+	}
+	newHash, err := HashPassword(in.New)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.ChangePassword(ctx, session.OrgID, session.UserID, newHash, hashToken(token)); err != nil {
+		return err
+	}
+	s.log(ctx, &session.OrgID, &session.UserID, nil, EventPasswordChanged, client)
+	return nil
+}
+
+// Events is the organization's sign-in log, newest first.
+func (s *Service) Events(ctx context.Context, orgID uuid.UUID) ([]Event, error) {
+	return s.repo.Events(ctx, orgID, 200)
+}
+
 // SessionFromToken is used by the middleware: it says whose token it is, or
-// errInvalidSession if it is no good.
-func (s *Service) SessionFromToken(ctx context.Context, token string) (Session, error) {
-	return s.repo.Session(ctx, hashToken(token))
+// errInvalidSession if it is no good. When the session was renewed, renewed
+// carries its new expiry, so the cookie can be renewed too.
+func (s *Service) SessionFromToken(ctx context.Context, token string) (Session, *time.Time, error) {
+	hash := hashToken(token)
+	session, lastSeen, err := s.repo.Session(ctx, hash)
+	if err != nil {
+		return Session{}, nil, err
+	}
+	if s.now().Sub(lastSeen) < sessionRenewEvery {
+		return session, nil, nil
+	}
+	expires, err := s.repo.RenewSession(ctx, hash, sessionIdle, sessionMax)
+	if err != nil {
+		// The session is valid; failing to move its expiry is not a reason to reject it.
+		log.Printf("auth: renewing a session: %v", err)
+		return session, nil, nil
+	}
+	return session, &expires, nil
 }
 
 // Profile builds the response of GET /me.
@@ -197,13 +362,13 @@ func (s *Service) Profile(ctx context.Context, session Session) (Profile, error)
 // rand.Text (Go 1.24+) gives 26 characters with 128 bits of randomness from
 // the operating system: impossible to guess. The original token only travels
 // in the cookie; the database keeps the hash.
-func (s *Service) newSession(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
+func (s *Service) newSession(ctx context.Context, orgID, userID uuid.UUID, client Client) (NewSession, error) {
 	token := rand.Text()
-	expires := s.now().Add(sessionDuration)
-	if err := s.repo.CreateSession(ctx, hashToken(token), orgID, userID, expires); err != nil {
-		return "", err
+	expires := s.now().Add(sessionIdle)
+	if err := s.repo.CreateSession(ctx, hashToken(token), orgID, userID, expires, client); err != nil {
+		return NewSession{}, err
 	}
-	return token, nil
+	return NewSession{Token: token, Expires: expires}, nil
 }
 
 // hashToken computes the token's SHA-256. SHA-256 (fast) is enough here and

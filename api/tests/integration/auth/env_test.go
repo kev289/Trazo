@@ -9,6 +9,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -17,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kev289/trazo/api/internal/auth"
+	"github.com/kev289/trazo/api/internal/platform/clientip"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 	"github.com/kev289/trazo/api/internal/products"
 	"github.com/kev289/trazo/api/internal/users"
@@ -38,7 +41,9 @@ func newTestServer(t *testing.T) *testServer {
 	protected := http.NewServeMux()
 	svc := auth.NewService(auth.NewRepo(pool))
 	// Cookie without Secure because httptest uses http and not https.
-	auth.NewHandler(svc, false).Register(mux, protected)
+	// Behind a "proxy": each test client says its own address in
+	// X-Forwarded-For, so the per-IP limits of one test do not reach another.
+	auth.NewHandler(svc, auth.Options{IP: clientip.Resolver{TrustProxy: true}}).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
 	products.NewHandler(products.NewService(products.NewRepo(sqlcdb.New(pool)))).Register(protected)
 	mux.Handle("/", auth.NewMiddleware(svc, false).Require(protected))
@@ -53,6 +58,7 @@ type client struct {
 	t    *testing.T
 	base string
 	http *http.Client
+	ip   string // a documentation address (RFC 5737), one per client
 }
 
 func (s *testServer) newClient(t *testing.T) *client {
@@ -60,7 +66,7 @@ func (s *testServer) newClient(t *testing.T) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &client{t: t, base: s.srv.URL, http: &http.Client{Jar: jar}}
+	return &client{t: t, base: s.srv.URL, http: &http.Client{Jar: jar}, ip: fmt.Sprintf("198.51.%d.%d", rand.IntN(256), rand.IntN(256))}
 }
 
 // request sends the request and returns the status and the JSON body.
@@ -76,6 +82,7 @@ func (c *client) request(method, path string, body any, headers ...string) (int,
 	if err != nil {
 		c.t.Fatal(err)
 	}
+	req.Header.Set("X-Forwarded-For", c.ip)
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}

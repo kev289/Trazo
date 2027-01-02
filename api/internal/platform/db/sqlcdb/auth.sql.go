@@ -31,8 +31,8 @@ func (q *Queries) CreateOrganization(ctx context.Context, name string) (Organiza
 }
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (token_hash, org_id, user_id, expires_at)
-VALUES ($1, $2, $3, $4)
+INSERT INTO sessions (token_hash, org_id, user_id, expires_at, ip, user_agent)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateSessionParams struct {
@@ -40,6 +40,8 @@ type CreateSessionParams struct {
 	OrgID     uuid.UUID
 	UserID    uuid.UUID
 	ExpiresAt time.Time
+	Ip        *string
+	UserAgent *string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
@@ -48,6 +50,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.OrgID,
 		arg.UserID,
 		arg.ExpiresAt,
+		arg.Ip,
+		arg.UserAgent,
 	)
 	return err
 }
@@ -140,6 +144,23 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context) error {
 	return err
 }
 
+const deleteOtherUserSessions = `-- name: DeleteOtherUserSessions :exec
+DELETE FROM sessions
+WHERE org_id = $1 AND user_id = $2 AND token_hash <> $3
+`
+
+type DeleteOtherUserSessionsParams struct {
+	OrgID         uuid.UUID
+	UserID        uuid.UUID
+	KeepTokenHash []byte
+}
+
+// Signing out everywhere, or changing the password, closes the other sessions.
+func (q *Queries) DeleteOtherUserSessions(ctx context.Context, arg DeleteOtherUserSessionsParams) error {
+	_, err := q.db.Exec(ctx, deleteOtherUserSessions, arg.OrgID, arg.UserID, arg.KeepTokenHash)
+	return err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions
 WHERE token_hash = $1
@@ -192,6 +213,23 @@ func (q *Queries) GetCredentials(ctx context.Context, email *string) (GetCredent
 	return i, err
 }
 
+const getPasswordHash = `-- name: GetPasswordHash :one
+SELECT password_hash FROM users
+WHERE org_id = $1 AND id = $2 AND active
+`
+
+type GetPasswordHashParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) GetPasswordHash(ctx context.Context, arg GetPasswordHashParams) (*string, error) {
+	row := q.db.QueryRow(ctx, getPasswordHash, arg.OrgID, arg.UserID)
+	var password_hash *string
+	err := row.Scan(&password_hash)
+	return password_hash, err
+}
+
 const getProfile = `-- name: GetProfile :one
 SELECT u.id, u.name, u.email, u.role, u.site_id,
        o.id AS org_id, o.name AS org_name,
@@ -236,7 +274,7 @@ func (q *Queries) GetProfile(ctx context.Context, arg GetProfileParams) (GetProf
 }
 
 const getSession = `-- name: GetSession :one
-SELECT s.user_id, s.org_id, u.role, u.site_id
+SELECT s.user_id, s.org_id, u.role, u.site_id, s.last_seen_at, s.created_at
 FROM sessions s
 JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
 WHERE s.token_hash = $1
@@ -245,10 +283,12 @@ WHERE s.token_hash = $1
 `
 
 type GetSessionRow struct {
-	UserID uuid.UUID
-	OrgID  uuid.UUID
-	Role   string
-	SiteID *uuid.UUID
+	UserID     uuid.UUID
+	OrgID      uuid.UUID
+	Role       string
+	SiteID     *uuid.UUID
+	LastSeenAt time.Time
+	CreatedAt  time.Time
 }
 
 // Used by the middleware on every request. An expired session, or one of a
@@ -261,6 +301,129 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 		&i.OrgID,
 		&i.Role,
 		&i.SiteID,
+		&i.LastSeenAt,
+		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertAuthEvent = `-- name: InsertAuthEvent :exec
+INSERT INTO auth_events (org_id, user_id, email, kind, ip, user_agent)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertAuthEventParams struct {
+	OrgID     *uuid.UUID
+	UserID    *uuid.UUID
+	Email     *string
+	Kind      string
+	Ip        *string
+	UserAgent *string
+}
+
+func (q *Queries) InsertAuthEvent(ctx context.Context, arg InsertAuthEventParams) error {
+	_, err := q.db.Exec(ctx, insertAuthEvent,
+		arg.OrgID,
+		arg.UserID,
+		arg.Email,
+		arg.Kind,
+		arg.Ip,
+		arg.UserAgent,
+	)
+	return err
+}
+
+const listAuthEvents = `-- name: ListAuthEvents :many
+SELECT e.id, e.kind, e.email, e.ip, e.user_agent, e.created_at, e.user_id, u.name AS user_name
+FROM auth_events e
+LEFT JOIN users u ON u.org_id = e.org_id AND u.id = e.user_id
+WHERE e.org_id = $1
+ORDER BY e.created_at DESC
+LIMIT $2
+`
+
+type ListAuthEventsParams struct {
+	OrgID   *uuid.UUID
+	MaxRows int32
+}
+
+type ListAuthEventsRow struct {
+	ID        uuid.UUID
+	Kind      string
+	Email     *string
+	Ip        *string
+	UserAgent *string
+	CreatedAt time.Time
+	UserID    *uuid.UUID
+	UserName  *string
+}
+
+// The organization's recent sign-ins and account changes, for its admins.
+func (q *Queries) ListAuthEvents(ctx context.Context, arg ListAuthEventsParams) ([]ListAuthEventsRow, error) {
+	rows, err := q.db.Query(ctx, listAuthEvents, arg.OrgID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAuthEventsRow
+	for rows.Next() {
+		var i ListAuthEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Email,
+			&i.Ip,
+			&i.UserAgent,
+			&i.CreatedAt,
+			&i.UserID,
+			&i.UserName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const renewSession = `-- name: RenewSession :one
+UPDATE sessions
+SET last_seen_at = now(),
+    expires_at = least(now() + make_interval(secs => $1::float8),
+                       created_at + make_interval(secs => $2::float8))
+WHERE token_hash = $3
+RETURNING expires_at
+`
+
+type RenewSessionParams struct {
+	IdleSeconds float64
+	MaxSeconds  float64
+	TokenHash   []byte
+}
+
+// RenewSession moves the idle expiry forward while the session is used, never
+// past its hard limit. It returns the new expiry.
+func (q *Queries) RenewSession(ctx context.Context, arg RenewSessionParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, renewSession, arg.IdleSeconds, arg.MaxSeconds, arg.TokenHash)
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
+const setPasswordHash = `-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = $1
+WHERE org_id = $2 AND id = $3
+`
+
+type SetPasswordHashParams struct {
+	PasswordHash *string
+	OrgID        uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) SetPasswordHash(ctx context.Context, arg SetPasswordHashParams) error {
+	_, err := q.db.Exec(ctx, setPasswordHash, arg.PasswordHash, arg.OrgID, arg.UserID)
+	return err
 }

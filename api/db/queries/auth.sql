@@ -27,18 +27,54 @@ FROM users
 WHERE email = @email;
 
 -- name: CreateSession :exec
-INSERT INTO sessions (token_hash, org_id, user_id, expires_at)
-VALUES (@token_hash, @org_id, @user_id, @expires_at);
+INSERT INTO sessions (token_hash, org_id, user_id, expires_at, ip, user_agent)
+VALUES (@token_hash, @org_id, @user_id, @expires_at, @ip, @user_agent);
 
 -- Used by the middleware on every request. An expired session, or one of a
 -- deactivated user, returns nothing, so it counts as "no session".
 -- name: GetSession :one
-SELECT s.user_id, s.org_id, u.role, u.site_id
+SELECT s.user_id, s.org_id, u.role, u.site_id, s.last_seen_at, s.created_at
 FROM sessions s
 JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
 WHERE s.token_hash = @token_hash
   AND s.expires_at > now()
   AND u.active;
+
+-- RenewSession moves the idle expiry forward while the session is used, never
+-- past its hard limit. It returns the new expiry.
+-- name: RenewSession :one
+UPDATE sessions
+SET last_seen_at = now(),
+    expires_at = least(now() + make_interval(secs => @idle_seconds::float8),
+                       created_at + make_interval(secs => @max_seconds::float8))
+WHERE token_hash = @token_hash
+RETURNING expires_at;
+
+-- Signing out everywhere, or changing the password, closes the other sessions.
+-- name: DeleteOtherUserSessions :exec
+DELETE FROM sessions
+WHERE org_id = @org_id AND user_id = @user_id AND token_hash <> @keep_token_hash;
+
+-- name: GetPasswordHash :one
+SELECT password_hash FROM users
+WHERE org_id = @org_id AND id = @user_id AND active;
+
+-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = @password_hash
+WHERE org_id = @org_id AND id = @user_id;
+
+-- name: InsertAuthEvent :exec
+INSERT INTO auth_events (org_id, user_id, email, kind, ip, user_agent)
+VALUES (@org_id, @user_id, @email, @kind, @ip, @user_agent);
+
+-- The organization's recent sign-ins and account changes, for its admins.
+-- name: ListAuthEvents :many
+SELECT e.id, e.kind, e.email, e.ip, e.user_agent, e.created_at, e.user_id, u.name AS user_name
+FROM auth_events e
+LEFT JOIN users u ON u.org_id = e.org_id AND u.id = e.user_id
+WHERE e.org_id = @org_id
+ORDER BY e.created_at DESC
+LIMIT @max_rows;
 
 -- name: DeleteSession :exec
 DELETE FROM sessions

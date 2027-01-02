@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 )
 
@@ -104,26 +106,92 @@ func (r *Repo) Credentials(ctx context.Context, email string) (credentials, erro
 	return c, nil
 }
 
-func (r *Repo) CreateSession(ctx context.Context, tokenHash []byte, orgID, userID uuid.UUID, expires time.Time) error {
+func (r *Repo) CreateSession(ctx context.Context, tokenHash []byte, orgID, userID uuid.UUID, expires time.Time, client Client) error {
 	return r.q.CreateSession(ctx, sqlcdb.CreateSessionParams{
 		TokenHash: tokenHash,
 		OrgID:     orgID,
 		UserID:    userID,
 		ExpiresAt: expires,
+		Ip:        text(client.IP, 64),
+		UserAgent: text(client.UserAgent, 300),
 	})
+}
+
+// text stores up to max bytes of an optional value (a user agent can be long).
+func text(v string, max int) *string {
+	if v == "" {
+		return nil
+	}
+	if len(v) > max {
+		v = strings.ToValidUTF8(v[:max], "")
+	}
+	return &v
 }
 
 var errInvalidSession = errors.New("invalid or expired session")
 
-func (r *Repo) Session(ctx context.Context, tokenHash []byte) (Session, error) {
+// Session returns the token's session and when it was last used.
+func (r *Repo) Session(ctx context.Context, tokenHash []byte) (Session, time.Time, error) {
 	row, err := r.q.GetSession(ctx, tokenHash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Session{}, errInvalidSession
+		return Session{}, time.Time{}, errInvalidSession
 	}
 	if err != nil {
-		return Session{}, err
+		return Session{}, time.Time{}, err
 	}
-	return Session{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SiteID: row.SiteID}, nil
+	return Session{UserID: row.UserID, OrgID: row.OrgID, Role: row.Role, SiteID: row.SiteID}, row.LastSeenAt, nil
+}
+
+func (r *Repo) RenewSession(ctx context.Context, tokenHash []byte, idle, max time.Duration) (time.Time, error) {
+	return r.q.RenewSession(ctx, sqlcdb.RenewSessionParams{TokenHash: tokenHash, IdleSeconds: idle.Seconds(), MaxSeconds: max.Seconds()})
+}
+
+func (r *Repo) DeleteUserSessions(ctx context.Context, orgID, userID uuid.UUID) error {
+	return r.q.DeleteUserSessions(ctx, sqlcdb.DeleteUserSessionsParams{OrgID: orgID, UserID: userID})
+}
+
+// PasswordHash is the user's hash; "" for a user without a password.
+func (r *Repo) PasswordHash(ctx context.Context, orgID, userID uuid.UUID) (string, error) {
+	h, err := r.q.GetPasswordHash(ctx, sqlcdb.GetPasswordHashParams{OrgID: orgID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errInvalidSession
+	}
+	if err != nil || h == nil {
+		return "", err
+	}
+	return *h, nil
+}
+
+// ChangePassword saves the new hash and deletes every other session of the
+// user, in one transaction: there is no moment with the new password and the
+// old sessions still open.
+func (r *Repo) ChangePassword(ctx context.Context, orgID, userID uuid.UUID, hash string, keepToken []byte) error {
+	return db.InTx(ctx, r.pool, func(tx pgx.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := q.SetPasswordHash(ctx, sqlcdb.SetPasswordHashParams{PasswordHash: &hash, OrgID: orgID, UserID: userID}); err != nil {
+			return err
+		}
+		return q.DeleteOtherUserSessions(ctx, sqlcdb.DeleteOtherUserSessionsParams{OrgID: orgID, UserID: userID, KeepTokenHash: keepToken})
+	})
+}
+
+func (r *Repo) LogEvent(ctx context.Context, orgID, userID *uuid.UUID, email *string, kind string, client Client) error {
+	return r.q.InsertAuthEvent(ctx, sqlcdb.InsertAuthEventParams{
+		OrgID: orgID, UserID: userID, Email: email, Kind: kind,
+		Ip: text(client.IP, 64), UserAgent: text(client.UserAgent, 300),
+	})
+}
+
+func (r *Repo) Events(ctx context.Context, orgID uuid.UUID, limit int32) ([]Event, error) {
+	rows, err := r.q.ListAuthEvents(ctx, sqlcdb.ListAuthEventsParams{OrgID: &orgID, MaxRows: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Event, 0, len(rows))
+	for _, e := range rows {
+		out = append(out, Event{ID: e.ID, Kind: e.Kind, Email: e.Email, IP: e.Ip, UserAgent: e.UserAgent, CreatedAt: e.CreatedAt, UserID: e.UserID, UserName: e.UserName})
+	}
+	return out, nil
 }
 
 func (r *Repo) DeleteSession(ctx context.Context, tokenHash []byte) error {

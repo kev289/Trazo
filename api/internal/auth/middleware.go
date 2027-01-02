@@ -26,12 +26,14 @@ type cookies struct {
 //   - SameSite=Lax: the browser does not send it on POST requests that come
 //     from other sites. That stops CSRF (a foreign page that makes your
 //     browser send a POST to Trazo with your session).
-func (c cookies) set(w http.ResponseWriter, token string, duration time.Duration) {
+//   - MaxAge: until the session expires on the server. When the session is
+//     renewed, the middleware renews the cookie too.
+func (c cookies) set(w http.ResponseWriter, token string, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
 		Value:    token,
 		Path:     "/",
-		MaxAge:   int(duration.Seconds()),
+		MaxAge:   max(int(time.Until(expires).Seconds()), 1),
 		HttpOnly: true,
 		Secure:   c.secure,
 		SameSite: http.SameSiteLaxMode,
@@ -64,12 +66,13 @@ func tokenFrom(r *http.Request) string {
 type Middleware struct {
 	svc     *Service
 	devMode bool
+	cookies cookies
 }
 
 // NewMiddleware builds the middleware. devMode = true accepts the X-Org-ID
 // header on requests without a session (for development only; see config.DevMode).
 func NewMiddleware(svc *Service, devMode bool) *Middleware {
-	return &Middleware{svc: svc, devMode: devMode}
+	return &Middleware{svc: svc, devMode: devMode, cookies: cookies{secure: !devMode}}
 }
 
 // Require wraps a handler: it only lets through requests with a valid session
@@ -80,9 +83,12 @@ func NewMiddleware(svc *Service, devMode bool) *Middleware {
 func (m *Middleware) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token := tokenFrom(r); token != "" {
-			session, err := m.svc.SessionFromToken(r.Context(), token)
+			session, renewed, err := m.svc.SessionFromToken(r.Context(), token)
 			switch {
 			case err == nil:
+				if renewed != nil {
+					m.cookies.set(w, token, *renewed)
+				}
 				// r.WithContext makes a copy of the request with the new
 				// context; the handlers further on receive it with the session.
 				next.ServeHTTP(w, r.WithContext(WithSession(r.Context(), session)))

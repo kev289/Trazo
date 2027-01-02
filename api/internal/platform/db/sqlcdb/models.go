@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AuthEvent struct {
+	ID        uuid.UUID
+	OrgID     *uuid.UUID
+	UserID    *uuid.UUID
+	Email     *string
+	Kind      string
+	Ip        *string
+	UserAgent *string
+	CreatedAt time.Time
+}
+
 type Category struct {
 	ID              uuid.UUID
 	OrgID           uuid.UUID
@@ -147,12 +158,22 @@ type PurchaseListItem struct {
 	CreatedAt        time.Time
 }
 
+type RateLimit struct {
+	Bucket      string
+	Key         string
+	WindowStart time.Time
+	Hits        int32
+}
+
 type Session struct {
-	TokenHash []byte
-	OrgID     uuid.UUID
-	UserID    uuid.UUID
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	TokenHash  []byte
+	OrgID      uuid.UUID
+	UserID     uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	LastSeenAt time.Time
+	Ip         *string
+	UserAgent  *string
 }
 
 type Site struct {

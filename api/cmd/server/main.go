@@ -22,9 +22,12 @@ import (
 	"github.com/kev289/trazo/api/internal/invoices"
 	"github.com/kev289/trazo/api/internal/labels"
 	"github.com/kev289/trazo/api/internal/movements"
+	"github.com/kev289/trazo/api/internal/platform/clientip"
 	"github.com/kev289/trazo/api/internal/platform/config"
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
+	"github.com/kev289/trazo/api/internal/platform/middleware"
+	"github.com/kev289/trazo/api/internal/platform/ratelimit"
 	"github.com/kev289/trazo/api/internal/products"
 	"github.com/kev289/trazo/api/internal/purchases"
 	"github.com/kev289/trazo/api/internal/realtime"
@@ -70,7 +73,8 @@ func main() {
 	// Each module is wired bottom-up: repo -> service -> handler.
 	// main is the only one that knows the three pieces and connects them.
 	authSvc := auth.NewService(auth.NewRepo(pool))
-	auth.NewHandler(authSvc, !cfg.DevMode).Register(mux, protected)
+	ip := clientip.Resolver{TrustProxy: cfg.TrustProxy}
+	auth.NewHandler(authSvc, auth.Options{SecureCookie: !cfg.DevMode, IP: ip}).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
 	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
 	sites.NewHandler(sites.NewService(sites.NewRepo(pool))).Register(protected)
@@ -115,9 +119,23 @@ func main() {
 	// "/" catches everything that did not match a more specific public route.
 	mux.Handle("/", auth.NewMiddleware(authSvc, cfg.DevMode).Require(protected))
 
+	// Around everything, from the outside in:
+	//   - the security headers on every answer;
+	//   - the CSRF check: a browser on another site cannot change data;
+	//   - a limit per IP of 1,200 requests a minute. A whole office can share
+	//     one IP, so it is high; the logins have their own, lower limits.
+	limiter := ratelimit.New(pool)
+	background.Go(func() { limiter.RunSweeper(ctx, 10*time.Minute) })
+	apiRule := ratelimit.Rule{Bucket: "api_ip", Max: 1200, Window: time.Minute}
+	handler, err := middleware.CrossOrigin([]string{cfg.AppURL}, ratelimit.PerIP(limiter, apiRule, ip.IP, mux))
+	if err != nil {
+		log.Fatalf("TRAZO_APP_URL: %v", err)
+	}
+	handler = middleware.SecurityHeaders(!cfg.DevMode, handler)
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
