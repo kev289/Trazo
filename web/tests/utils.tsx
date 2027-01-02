@@ -52,7 +52,8 @@ export function mockApi(handlers: Record<string, Handler>) {
     const url = new URL(String(input), 'http://localhost')
     const method = init?.method ?? 'GET'
     const path = url.pathname.replace(/^\/api/, '')
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    // A file upload sends FormData: the handler gets it as is.
+    const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ method, path, url, body })
 
     const handler = handlers[`${method} ${path}`]

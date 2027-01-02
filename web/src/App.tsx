@@ -21,6 +21,7 @@ import { QrRedirect } from '@/features/scanner/pages/QrRedirect'
 import { ScannerPage } from '@/features/scanner/pages/ScannerPage'
 import { SettingsPage } from '@/features/settings/pages/SettingsPage'
 import { SitesPage } from '@/features/sites/pages/SitesPage'
+import { DataPage } from '@/features/sheets/pages/DataPage'
 
 // The app's route map. Nested routes inherit from their parent: everything
 // inside <ProtectedRoute> requires a session, and everything inside <Layout>
@@ -58,6 +59,7 @@ export default function App() {
             <Route path="/settings/categories/new" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
             <Route path="/settings/categories/:id" element={<AdminOnly><CategoryFormPage /></AdminOnly>} />
             <Route path="/settings/sites" element={<AdminOnly><SitesPage /></AdminOnly>} />
+            <Route path="/settings/data" element={<AdminOnly><DataPage /></AdminOnly>} />
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/purchases" element={<AdminOnly><PurchaseListsPage /></AdminOnly>} />
             <Route path="/purchases/:id" element={<AdminOnly><PurchaseListPage /></AdminOnly>} />

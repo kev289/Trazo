@@ -53,6 +53,10 @@ export function SettingsPage() {
               <Link to="/settings/sites">{t('sites.title')}</Link>
               <p className="text-muted">{t('settings.sitesHint')}</p>
             </li>
+            <li>
+              <Link to="/settings/data">{t('settings.dataTitle')}</Link>
+              <p className="text-muted">{t('settings.dataHint')}</p>
+            </li>
           </ul>
         </section>
       )}
