@@ -85,11 +85,14 @@ export const ui = {
     'grid size-9 place-items-center rounded-sm border border-line bg-surface p-0 text-fg hover:bg-hover [&_svg]:size-4',
 
   // Forms.
-  field: 'mb-4 flex flex-1 flex-col gap-1.5 [&>label]:text-sm [&>label]:font-semibold',
+  // A field takes its own height. It only shares the width when it sits in a
+  // formRow: growing with flex-1 inside a column (the movement panel) left
+  // big gaps between the fields.
+  field: 'mb-4 flex flex-col gap-1.5 [&>label]:text-sm [&>label]:font-semibold',
   fieldError: 'text-sm text-danger',
   fieldHint: 'text-sm text-muted',
   form: 'max-w-[720px]',
-  formRow: 'flex gap-4 max-md:flex-col max-md:gap-0',
+  formRow: 'flex gap-4 max-md:flex-col max-md:gap-0 [&>*]:min-w-0 [&>*]:flex-1 max-md:[&>*]:flex-none',
   formActions: 'mt-2 flex justify-end gap-3',
 
   // Cards. Tables reach the card's edge and scroll if they do not fit.
