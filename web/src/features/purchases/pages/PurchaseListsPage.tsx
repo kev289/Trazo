@@ -39,6 +39,12 @@ export function PurchaseListsPage() {
           <h1>{t('purchases.title')}</h1>
           <p className={ui.pageHeaderSub}>{t('purchases.subtitle')}</p>
         </div>
+        {/* Once bought, the supplier's electronic invoice is entered from here. */}
+        <div className={ui.pageHeaderActions}>
+          <Link to="/invoices" className={ui.button()}>
+            {t('purchases.invoices')}
+          </Link>
+        </div>
       </header>
 
       <form className={ui.card + ' mb-6'} onSubmit={submit} aria-label={t('purchases.create')}>

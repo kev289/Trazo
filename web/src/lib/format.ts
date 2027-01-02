@@ -14,3 +14,19 @@ export function formatNumber(n: number) {
 export function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString(LOCALES[currentLanguage()], { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+// formatMoney shows an amount in its currency ("$ 23.800" for COP in Spanish).
+// A currency code the browser does not know is shown after the number.
+export function formatMoney(amount: number, currency: string) {
+  try {
+    return amount.toLocaleString(LOCALES[currentLanguage()], { style: 'currency', currency, maximumFractionDigits: 2 })
+  } catch {
+    return `${formatNumber(amount)} ${currency}`
+  }
+}
+
+// formatDate shows a calendar date ("15 dic 2026"). The API sends it as
+// midnight UTC, so it is read in UTC to never move to the day before.
+export function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString(LOCALES[currentLanguage()], { dateStyle: 'medium', timeZone: 'UTC' })
+}

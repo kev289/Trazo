@@ -56,7 +56,9 @@ export function CountsPage() {
                       {c.site_name}
                     </Link>
                   </td>
-                  <td>{scopeText(t, c.kind, c.category_name, c.location_prefix)}</td>
+                  <td>
+                    <CountScope kind={c.kind} category={c.category_name} prefix={c.location_prefix} />
+                  </td>
                   <td>
                     <CountStatusBadge status={c.status} />
                   </td>
@@ -76,10 +78,13 @@ export function CountsPage() {
   )
 }
 
-export function scopeText(t: ReturnType<typeof useTranslation>['t'], kind: CountKind, category: string | null, prefix: string | null) {
-  if (kind === 'full') return t('counts.kind.full')
+// CountScope says what a count covers: the whole site, or the category
+// and shelf of a cycle count.
+export function CountScope({ kind, category, prefix }: { kind: CountKind; category: string | null; prefix: string | null }) {
+  const { t } = useTranslation()
+  if (kind === 'full') return <>{t('counts.kind.full')}</>
   const parts = [category, prefix && t('counts.shelf', { prefix })].filter(Boolean)
-  return `${t('counts.kind.cycle')}: ${parts.join(' · ')}`
+  return <>{`${t('counts.kind.cycle')}: ${parts.join(' · ')}`}</>
 }
 
 export function CountStatusBadge({ status }: { status: CountStatus }) {

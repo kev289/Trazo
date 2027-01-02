@@ -5,7 +5,7 @@ import { ErrorWithRetry, Loading } from '@/components/ui/Status'
 import { useIsAdmin } from '@/features/auth/components/AdminOnly'
 import { CountLineRow } from '@/features/counts/components/CountLineRow'
 import { useLineFilter, type LineFilter } from '@/features/counts/hooks/useLineFilter'
-import { CountStatusBadge, scopeText } from '@/features/counts/pages/CountsPage'
+import { CountScope, CountStatusBadge } from '@/features/counts/pages/CountsPage'
 import {
   parseQuantity,
   useCancelCount,
@@ -61,7 +61,7 @@ function CountView({ count }: { count: Count }) {
         <div>
           <h1>{t('counts.detailTitle', { site: count.site_name })}</h1>
           <p className={ui.pageHeaderSub}>
-            <CountStatusBadge status={count.status} /> {scopeText(t, count.kind, count.category_name, count.location_prefix)}
+            <CountStatusBadge status={count.status} /> <CountScope kind={count.kind} category={count.category_name} prefix={count.location_prefix} />
             {' · '}
             {t('counts.openedBy', { name: count.created_by_name, date: formatDateTime(count.created_at) })}
           </p>

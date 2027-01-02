@@ -16,6 +16,8 @@ import { AlertsPage } from '@/features/alerts/pages/AlertsPage'
 import { KioskPage } from '@/features/kiosk/pages/KioskPage'
 import { PurchaseListPage } from '@/features/purchases/pages/PurchaseListPage'
 import { PurchaseListsPage } from '@/features/purchases/pages/PurchaseListsPage'
+import { InvoicePage } from '@/features/invoices/pages/InvoicePage'
+import { InvoicesPage } from '@/features/invoices/pages/InvoicesPage'
 import { MovementPanelProvider } from '@/features/movements/components/MovementPanel'
 import { QrRedirect } from '@/features/scanner/pages/QrRedirect'
 import { ScannerPage } from '@/features/scanner/pages/ScannerPage'
@@ -67,6 +69,8 @@ export default function App() {
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/purchases" element={<AdminOnly><PurchaseListsPage /></AdminOnly>} />
             <Route path="/purchases/:id" element={<AdminOnly><PurchaseListPage /></AdminOnly>} />
+            <Route path="/invoices" element={<AdminOnly><InvoicesPage /></AdminOnly>} />
+            <Route path="/invoices/:id" element={<AdminOnly><InvoicePage /></AdminOnly>} />
             <Route path="/home" element={<HomePage />} />
           </Route>
         </Route>
