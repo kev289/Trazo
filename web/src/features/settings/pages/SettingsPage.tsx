@@ -33,6 +33,12 @@ export function SettingsPage() {
             <dt>{t('settings.role')}</dt>
             <dd>{t(`settings.roles.${profile.user.role}`)}</dd>
           </dl>
+          <p>
+            <Link to="/settings/security" className="font-semibold">
+              {t('security.title')}
+            </Link>
+          </p>
+          <p className="text-muted">{t('settings.securityHint')}</p>
           <div className={ui.formActions}>
             <button type="button" className={ui.button()} onClick={signOut} disabled={pending}>
               {pending ? t('settings.loggingOut') : t('settings.logout')}

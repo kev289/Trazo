@@ -308,6 +308,9 @@ REST with JSON. Draft of the v1 routes:
 | `POST` | `/auth/login` | Sign in |
 | `POST` | `/auth/logout` | Sign out |
 | `GET` | `/me` | User, organization and site of the session |
+| `POST` | `/me/password` | Change the password with the current one; closes the user's other sessions |
+| `POST` | `/auth/logout-all` | Sign out on every device |
+| `GET` | `/security/events` | The organization's sign-in log (admin) |
 | `GET` | `/users` | Users of the organization (admin) |
 | `POST` | `/users` | Create a user with a role and site (admin) |
 | `POST` | `/users/{id}/deactivate` | Deactivate a user and end their sessions (admin) |
@@ -442,11 +445,11 @@ Maintenance is the first niche. Inside, the product stays generic, so the same f
    - **Physical counts, cyclic and full** (done: `internal/counts`, `/counts` in the app, linked from Movements). The item still pending from v1. A cyclic count covers part of a site (a rack or a category, for example) on a schedule; a full count covers the whole site. Trazo compares what was counted with what it has, shows the differences per site, and confirming the count creates the adjustment movements for the variance. How it works today: an admin opens a full count or a cycle count of a category, a location prefix (a shelf) or both; each site has at most one open count; admins and the site's operators type what they count, line by line or by scanning a code (a product that was not on the count is added); the difference is against the stock when that line was counted, so movements made while counting are kept; on confirming, the lines nobody counted can be taken as 0; the adjustments carry the count's note. Counts on a schedule are still to do.
    - **Supplier electronic invoices** (done: `internal/invoices`, `/invoices` in the app, linked from the purchase lists). In Colombia the supplier sends the DIAN electronic invoice as a `.zip` with an XML (UBL 2.1, usually an `AttachedDocument` with the `Invoice` inside). How it works today: an admin uploads the `.zip` or the `.xml` and picks the site where the goods enter; Trazo reads the number, the CUFE, the issue date, the supplier's and buyer's NIT, the totals, the VAT and every line (quantity, unit, price, VAT, the supplier's code and the barcode); each line is matched to a product by barcode, then by SKU, then by what was chosen for the same supplier code on an earlier invoice; the admin fixes the product and how many units entered (a box of 100 is 1 on the invoice and 100 in stock), leaves lines like freight without a product, and receives it: every line with a product becomes an `in` movement linked to its invoice line, all in one transaction, once; the cost and VAT per unit that entered are kept on the line; the same CUFE can be uploaded once per company; the original file is stored and can be downloaded. Still to do: credit notes, and paper invoices with OCR (v2).
 3. **Security hardening.**
-   - Rate limit per IP, with the counters stored in Postgres so it works with several copies of the API (the login limit moves there too).
-   - CSRF protection by checking the `Origin` header on every request that changes data.
-   - Sessions with an idle timeout and renewal, revoked when the password changes, plus "sign out everywhere".
-   - Security headers: CSP, HSTS and `X-Frame-Options`.
-   - A sign-in audit log (who, when, from where, success or failure).
+   - Rate limit per IP, with the counters stored in Postgres so it works with several copies of the API (the login limit moves there too). Done: `internal/platform/ratelimit`, fixed windows in `rate_limits`; 1,200 requests a minute per IP (a whole office can share one), failed logins 5 per email and 50 per IP every 15 minutes, 5 wrong current passwords per user every 15 minutes. Behind a reverse proxy, `TRAZO_TRUST_PROXY=true` reads the client from `X-Forwarded-For`.
+   - CSRF protection on every request that changes data. Done with Go's `http.CrossOriginProtection` (`Sec-Fetch-Site`, or `Origin` against `Host`), trusting `TRAZO_APP_URL`.
+   - Sessions with an idle timeout and renewal, revoked when the password changes, plus "sign out everywhere". Done: a session ends after 7 days without use and 30 days after the login; its expiry and the cookie move forward while it is used (at most once an hour). Settings → Security changes the password (the other sessions close) and signs out on every device.
+   - Security headers: CSP, HSTS and `X-Frame-Options`. Done on the API (`internal/platform/middleware`). The web app's headers go in the web server that serves the build, at deploy time: `Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-kdcLs27+zTr1ZHzG8lilImz+a8toIwZaieBsPutHRnE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (the hash is the theme script in `web/index.html`: it changes if that script changes; inline styles are React's `style` props), plus `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: same-origin`.
+   - A sign-in audit log (who, when, from where, success or failure). Done: `auth_events`, shown to admins in Settings → Security; it also keeps password changes and "sign out everywhere".
    - Later: TOTP two-factor sign-in and password reset by email.
 4. **Hierarchical locations.** The location tree described below.
 5. **Assets, tool loans and maintenance kits.**
@@ -534,7 +537,8 @@ To decide when the step starts:
 | Server-side sessions, not JWT | Logout and deactivating a user cut access at once. The database only holds the SHA-256 hash of the token |
 | HttpOnly, Secure, SameSite=Lax cookie | JavaScript cannot read the token and other sites cannot send a POST with the session |
 | Same error for an unknown email and a wrong password | Nobody can find out which emails have an account |
-| Limit of 5 failed logins per email every 15 min | Slows down whoever tries passwords. It lives in memory; with several servers it moves to Postgres or Redis |
+| Limits in Postgres: 5 failed logins per email and 50 per IP every 15 min, 1,200 requests a minute per IP | Slows down whoever tries passwords, one account or many; every copy of the API shares the counters and a restart does not reset them |
+| Sessions end after 7 days without use, 30 days at most | A forgotten session closes by itself, and a kiosk in daily use does not ask to sign in every morning |
 | `X-Org-ID` header only with `TRAZO_DEV_MODE=true` | Useful to develop without login and leaves no hole in production |
 | Users are deactivated, not deleted | Their movements keep pointing to them and the history stays complete |
 | Code, database, docs and commits in English | Anyone can read the repository; the product is aimed at more than one country |
