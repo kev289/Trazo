@@ -122,6 +122,7 @@ organizations 1──* categories 1──* products
 products      1──* stock_levels *──1 sites
 products      1──* movements *──1 sites
 users         1──* movements
+sites         1──* purchase_lists 1──* purchase_list_items *──1 products
 ```
 
 SQL draft (PostgreSQL). The current version is in `api/db/migrations/0002_base_tables.sql` and `0003_auth.sql`; if they differ, the migrations rule.
@@ -432,7 +433,7 @@ Maintenance is the first niche. Inside, the product stays generic, so the same f
 
 1. **v0.2.0, visual design.** A design system (tokens as CSS variables, base components) and the screens redesigned on it. The design direction comes from Kevin; the logic stays in hooks so the screens can change without touching it. The tokens, dark mode and home screen are done; still to do: a site selector, a side panel to record a movement, a full-screen kiosk mode and filters on Products (in progress on its own branch).
 2. **Purchase list, Excel import and physical counts.**
-   - **Purchase list.** Built from the stock alerts: each product gets a target stock, and the list suggests what is needed to reach it. The list can be edited before it is used, is grouped by supplier (products already have a `supplier` field) and exports to Excel (`excelize`), CSV or a PDF ticket. When the goods arrive, marking the list as received creates the stock in movements automatically. It is a list for whoever buys, not a purchase order: no approvals, supplier prices or invoices (see [out of scope](#5-out-of-scope)).
+   - **Purchase list** (done: `internal/purchases`, `/purchases` in the app, linked from Alerts). Built from the stock alerts: each product gets a target stock, and the list suggests what is needed to reach it. The list can be edited before it is used, is grouped by supplier (products already have a `supplier` field) and exports to Excel (`excelize`), CSV or a PDF ticket. When the goods arrive, marking the list as received creates the stock in movements automatically. It is a list for whoever buys, not a purchase order: no approvals, supplier prices or invoices (see [out of scope](#5-out-of-scope)). How it works today: each site has at most one open list; the target stock is `products.target_stock`, or twice the minimum when it is empty, and never below the minimum; the supplier is copied from the product and can be changed on the list; only admins use it; receiving asks how much of each item arrived (everything as listed by default) and records all the entries in one transaction, once.
    - **Excel import with an onboarding wizard.** Most customers start from a spreadsheet. The wizard takes the file, maps its columns to Trazo's fields (code, name, category, site, location, quantity, minimum, supplier), shows the rows that fail and creates the products with their opening stock as movements.
    - **Physical counts, cyclic and full.** The item still pending from v1. A cyclic count covers part of a site (a rack or a category, for example) on a schedule; a full count covers the whole site. Trazo compares what was counted with what it has, shows the differences per site, and confirming the count creates the adjustment movements for the variance.
 3. **Security hardening.**
