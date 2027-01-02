@@ -58,4 +58,42 @@ describe('ProductFormPage with categories', () => {
 
     expect(await screen.findByText('Tiene que ser un número')).toBeInTheDocument()
   })
+
+  it('sends the target stock, and refuses one below the minimum', async () => {
+    const { calls } = mockApi({
+      'GET /categories': () => ({ body: { categories: [] } }),
+      'POST /products': ({ body }) => ({ status: 201, body: { ...screw, ...body } }),
+    })
+    renderWithProviders(<ProductFormPage />, { route: '/products/new', path: '/products/new' })
+
+    await userEvent.type(screen.getByLabelText('SKU'), 'LIJ-80')
+    await userEvent.type(screen.getByLabelText('Nombre'), 'Lija 80')
+    const min = screen.getByLabelText('Stock mínimo')
+    await userEvent.clear(min)
+    await userEvent.type(min, '10')
+    await userEvent.type(screen.getByLabelText('Stock objetivo'), '4')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
+    expect(await screen.findByText('No puede ser menor que el stock mínimo')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    const target = screen.getByLabelText('Stock objetivo')
+    await userEvent.clear(target)
+    await userEvent.type(target, '40')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
+    expect(await screen.findByText('product page')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')?.body.target_stock).toBe(40)
+  })
+
+  it('sends no target when the field is empty', async () => {
+    const { calls } = mockApi({
+      'GET /categories': () => ({ body: { categories: [] } }),
+      'POST /products': ({ body }) => ({ status: 201, body: { ...screw, ...body } }),
+    })
+    renderWithProviders(<ProductFormPage />, { route: '/products/new', path: '/products/new' })
+    await userEvent.type(screen.getByLabelText('SKU'), 'LIJ-80')
+    await userEvent.type(screen.getByLabelText('Nombre'), 'Lija 80')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear producto' }))
+    expect(await screen.findByText('product page')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')?.body.target_stock).toBeNull()
+  })
 })

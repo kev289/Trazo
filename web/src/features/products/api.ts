@@ -11,6 +11,8 @@ export type Product = {
   unit: string
   attributes: Record<string, unknown>
   min_stock: number
+  // How much a site should have after a purchase; null = twice the minimum.
+  target_stock: number | null
   supplier: string | null
   barcode: string | null
   created_at: string
@@ -39,6 +41,7 @@ export type ProductInput = {
   unit: string
   attributes: Record<string, unknown>
   min_stock: number
+  target_stock: number | null
   supplier: string | null
   barcode: string | null
 }

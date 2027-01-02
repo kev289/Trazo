@@ -42,6 +42,7 @@ type Values = {
   name: string
   unit: string
   min_stock: string
+  target_stock: string
   supplier: string
   barcode: string
 }
@@ -60,6 +61,7 @@ function ProductForm({ product }: { product?: Product }) {
     name: product?.name ?? '',
     unit: product?.unit ?? t('products.form.units').split(',')[0],
     min_stock: String(product?.min_stock ?? 0),
+    target_stock: product?.target_stock != null ? String(product.target_stock) : '',
     supplier: product?.supplier ?? '',
     barcode: product?.barcode ?? '',
   })
@@ -105,6 +107,8 @@ function ProductForm({ product }: { product?: Product }) {
       name: values.name.trim(),
       unit: values.unit.trim(),
       min_stock: Number(values.min_stock),
+      // Empty = no target of its own (the purchase list uses twice the minimum).
+      target_stock: values.target_stock.trim() === '' ? null : Number(values.target_stock),
       // An empty text is sent as null ("has no supplier").
       supplier: values.supplier.trim() || null,
       barcode: values.barcode.trim() || null,
@@ -184,6 +188,17 @@ function ProductForm({ product }: { product?: Product }) {
             onChange={change('min_stock')}
             error={errors.min_stock}
           />
+          <Field
+            label={t('products.fields.targetStock')}
+            type="number"
+            min={0}
+            step="any"
+            inputMode="decimal"
+            hint={t('products.form.targetStockHint')}
+            value={values.target_stock}
+            onChange={change('target_stock')}
+            error={errors.target_stock}
+          />
         </div>
 
         <div className={ui.field}>
@@ -255,6 +270,12 @@ function validate(v: Values): FieldErrors {
   const min = Number(v.min_stock)
   if (v.min_stock.trim() === '' || Number.isNaN(min)) errors.min_stock = i18n.t('products.form.notANumber')
   else if (min < 0) errors.min_stock = i18n.t('fieldErrors.negative')
+  if (v.target_stock.trim() !== '') {
+    const target = Number(v.target_stock)
+    if (Number.isNaN(target)) errors.target_stock = i18n.t('products.form.notANumber')
+    else if (target < 0) errors.target_stock = i18n.t('fieldErrors.negative')
+    else if (!errors.min_stock && target < min) errors.target_stock = i18n.t('fieldErrors.below_min')
+  }
   return errors
 }
 
@@ -294,6 +315,7 @@ const formFields: Record<keyof Values | 'category_id', true> = {
   name: true,
   unit: true,
   min_stock: true,
+  target_stock: true,
   supplier: true,
   barcode: true,
 }

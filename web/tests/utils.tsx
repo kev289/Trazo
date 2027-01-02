@@ -96,6 +96,7 @@ export const screw = {
   unit: 'und',
   attributes: {},
   min_stock: 5,
+  target_stock: null,
   supplier: null,
   barcode: '7701234567890',
   created_at: '2026-12-01T00:00:00Z',

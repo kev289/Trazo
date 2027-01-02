@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useAcknowledgeAlert, useAlerts, type Alert } from '@/features/alerts/api'
+import { useIsAdmin } from '@/features/auth/components/AdminOnly'
 import { ErrorWithRetry, Loading } from '@/components/ui/Status'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, formatNumber } from '@/lib/format'
@@ -13,6 +14,7 @@ export function AlertsPage() {
   const { t } = useTranslation()
   const query = useAlerts()
   const acknowledge = useAcknowledgeAlert()
+  const isAdmin = useIsAdmin()
 
   return (
     <>
@@ -21,6 +23,14 @@ export function AlertsPage() {
           <h1>{t('alerts.title')}</h1>
           <p className="text-muted">{t('alerts.subtitle')}</p>
         </div>
+        {/* What is low is what to buy: an admin goes from here to the purchase list. */}
+        {isAdmin && (
+          <div className={ui.pageHeaderActions}>
+            <Link to="/purchases" className={ui.button()}>
+              {t('alerts.purchaseList')}
+            </Link>
+          </div>
+        )}
       </header>
 
       {acknowledge.isError && (
