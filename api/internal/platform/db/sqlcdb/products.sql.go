@@ -33,24 +33,25 @@ const createProduct = `-- name: CreateProduct :one
 
 INSERT INTO products (
     org_id, category_id, sku, name, unit,
-    attributes, min_stock, supplier, barcode
+    attributes, min_stock, target_stock, supplier, barcode
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9
+    $6, $7, $8, $9, $10
 )
-RETURNING id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at
+RETURNING id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at, target_stock
 `
 
 type CreateProductParams struct {
-	OrgID      uuid.UUID
-	CategoryID *uuid.UUID
-	Sku        string
-	Name       string
-	Unit       string
-	Attributes []byte
-	MinStock   float64
-	Supplier   *string
-	Barcode    *string
+	OrgID       uuid.UUID
+	CategoryID  *uuid.UUID
+	Sku         string
+	Name        string
+	Unit        string
+	Attributes  []byte
+	MinStock    float64
+	TargetStock *float64
+	Supplier    *string
+	Barcode     *string
 }
 
 // Queries for the products module. sqlc reads this file and generates one Go
@@ -71,6 +72,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		arg.Unit,
 		arg.Attributes,
 		arg.MinStock,
+		arg.TargetStock,
 		arg.Supplier,
 		arg.Barcode,
 	)
@@ -87,12 +89,13 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		&i.Supplier,
 		&i.Barcode,
 		&i.CreatedAt,
+		&i.TargetStock,
 	)
 	return i, err
 }
 
 const getProduct = `-- name: GetProduct :one
-SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at FROM products
+SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at, target_stock FROM products
 WHERE org_id = $1 AND id = $2
 `
 
@@ -116,12 +119,13 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (Product
 		&i.Supplier,
 		&i.Barcode,
 		&i.CreatedAt,
+		&i.TargetStock,
 	)
 	return i, err
 }
 
 const getProductByCode = `-- name: GetProductByCode :one
-SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at FROM products
+SELECT id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at, target_stock FROM products
 WHERE org_id = $1 AND (sku = $2::text OR barcode = $2::text)
 ORDER BY (sku = $2::text) DESC
 LIMIT 1
@@ -149,13 +153,14 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 		&i.Supplier,
 		&i.Barcode,
 		&i.CreatedAt,
+		&i.TargetStock,
 	)
 	return i, err
 }
 
 const listProducts = `-- name: ListProducts :many
 
-SELECT p.id, p.org_id, p.category_id, p.sku, p.name, p.unit, p.attributes, p.min_stock, p.supplier, p.barcode, p.created_at, st.stock, st.stock_state
+SELECT p.id, p.org_id, p.category_id, p.sku, p.name, p.unit, p.attributes, p.min_stock, p.supplier, p.barcode, p.created_at, p.target_stock, st.stock, st.stock_state
 FROM products p
 CROSS JOIN LATERAL (
     SELECT agg.stock,
@@ -186,19 +191,20 @@ type ListProductsParams struct {
 }
 
 type ListProductsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	CategoryID *uuid.UUID
-	Sku        string
-	Name       string
-	Unit       string
-	Attributes []byte
-	MinStock   float64
-	Supplier   *string
-	Barcode    *string
-	CreatedAt  time.Time
-	Stock      float64
-	StockState string
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	CategoryID  *uuid.UUID
+	Sku         string
+	Name        string
+	Unit        string
+	Attributes  []byte
+	MinStock    float64
+	Supplier    *string
+	Barcode     *string
+	CreatedAt   time.Time
+	TargetStock *float64
+	Stock       float64
+	StockState  string
 }
 
 // The list and the search share the same filters and the same stock columns:
@@ -247,6 +253,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.Supplier,
 			&i.Barcode,
 			&i.CreatedAt,
+			&i.TargetStock,
 			&i.Stock,
 			&i.StockState,
 		); err != nil {
@@ -365,7 +372,7 @@ func (q *Queries) ProductsStockBySite(ctx context.Context, arg ProductsStockBySi
 }
 
 const searchProducts = `-- name: SearchProducts :many
-SELECT p.id, p.org_id, p.category_id, p.sku, p.name, p.unit, p.attributes, p.min_stock, p.supplier, p.barcode, p.created_at, st.stock, st.stock_state
+SELECT p.id, p.org_id, p.category_id, p.sku, p.name, p.unit, p.attributes, p.min_stock, p.supplier, p.barcode, p.created_at, p.target_stock, st.stock, st.stock_state
 FROM products p
 CROSS JOIN LATERAL (
     SELECT agg.stock,
@@ -414,19 +421,20 @@ type SearchProductsParams struct {
 }
 
 type SearchProductsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	CategoryID *uuid.UUID
-	Sku        string
-	Name       string
-	Unit       string
-	Attributes []byte
-	MinStock   float64
-	Supplier   *string
-	Barcode    *string
-	CreatedAt  time.Time
-	Stock      float64
-	StockState string
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	CategoryID  *uuid.UUID
+	Sku         string
+	Name        string
+	Unit        string
+	Attributes  []byte
+	MinStock    float64
+	Supplier    *string
+	Barcode     *string
+	CreatedAt   time.Time
+	TargetStock *float64
+	Stock       float64
+	StockState  string
 }
 
 // Fuzzy search with pg_trgm (tolerates typos), ordered by relevance.
@@ -489,6 +497,7 @@ func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) 
 			&i.Supplier,
 			&i.Barcode,
 			&i.CreatedAt,
+			&i.TargetStock,
 			&i.Stock,
 			&i.StockState,
 		); err != nil {
@@ -560,23 +569,25 @@ UPDATE products SET
     unit        = $4,
     attributes  = $5,
     min_stock   = $6,
-    supplier    = $7,
-    barcode     = $8
-WHERE org_id = $9 AND id = $10
-RETURNING id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at
+    target_stock = $7,
+    supplier    = $8,
+    barcode     = $9
+WHERE org_id = $10 AND id = $11
+RETURNING id, org_id, category_id, sku, name, unit, attributes, min_stock, supplier, barcode, created_at, target_stock
 `
 
 type UpdateProductParams struct {
-	CategoryID *uuid.UUID
-	Sku        string
-	Name       string
-	Unit       string
-	Attributes []byte
-	MinStock   float64
-	Supplier   *string
-	Barcode    *string
-	OrgID      uuid.UUID
-	ID         uuid.UUID
+	CategoryID  *uuid.UUID
+	Sku         string
+	Name        string
+	Unit        string
+	Attributes  []byte
+	MinStock    float64
+	TargetStock *float64
+	Supplier    *string
+	Barcode     *string
+	OrgID       uuid.UUID
+	ID          uuid.UUID
 }
 
 // Replaces every editable field (PUT). org_id and id never change.
@@ -588,6 +599,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		arg.Unit,
 		arg.Attributes,
 		arg.MinStock,
+		arg.TargetStock,
 		arg.Supplier,
 		arg.Barcode,
 		arg.OrgID,
@@ -606,6 +618,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		&i.Supplier,
 		&i.Barcode,
 		&i.CreatedAt,
+		&i.TargetStock,
 	)
 	return i, err
 }

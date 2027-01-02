@@ -31,15 +31,16 @@ func NewRepo(q *sqlcdb.Queries) *Repo {
 
 func (r *Repo) Create(ctx context.Context, orgID uuid.UUID, in ProductInput) (Product, error) {
 	row, err := r.q.CreateProduct(ctx, sqlcdb.CreateProductParams{
-		OrgID:      orgID,
-		CategoryID: in.CategoryID,
-		Sku:        in.SKU,
-		Name:       in.Name,
-		Unit:       in.Unit,
-		Attributes: in.Attributes,
-		MinStock:   in.MinStock,
-		Supplier:   in.Supplier,
-		Barcode:    in.Barcode,
+		OrgID:       orgID,
+		CategoryID:  in.CategoryID,
+		Sku:         in.SKU,
+		Name:        in.Name,
+		Unit:        in.Unit,
+		Attributes:  in.Attributes,
+		MinStock:    in.MinStock,
+		TargetStock: in.TargetStock,
+		Supplier:    in.Supplier,
+		Barcode:     in.Barcode,
 	})
 	if err != nil {
 		return Product{}, translateError(err)
@@ -81,8 +82,8 @@ func (r *Repo) List(ctx context.Context, orgID uuid.UUID, f ListFilter, limit, o
 		// converts to sqlcdb.Product after dropping them.
 		items = append(items, listItem(sqlcdb.Product{
 			ID: row.ID, OrgID: row.OrgID, CategoryID: row.CategoryID, Sku: row.Sku, Name: row.Name,
-			Unit: row.Unit, Attributes: row.Attributes, MinStock: row.MinStock, Supplier: row.Supplier,
-			Barcode: row.Barcode, CreatedAt: row.CreatedAt,
+			Unit: row.Unit, Attributes: row.Attributes, MinStock: row.MinStock, TargetStock: row.TargetStock,
+			Supplier: row.Supplier, Barcode: row.Barcode, CreatedAt: row.CreatedAt,
 		}, row.Stock, row.StockState))
 	}
 	return items, nil
@@ -105,8 +106,8 @@ func (r *Repo) Search(ctx context.Context, orgID uuid.UUID, f ListFilter, limit,
 	for _, row := range rows {
 		items = append(items, listItem(sqlcdb.Product{
 			ID: row.ID, OrgID: row.OrgID, CategoryID: row.CategoryID, Sku: row.Sku, Name: row.Name,
-			Unit: row.Unit, Attributes: row.Attributes, MinStock: row.MinStock, Supplier: row.Supplier,
-			Barcode: row.Barcode, CreatedAt: row.CreatedAt,
+			Unit: row.Unit, Attributes: row.Attributes, MinStock: row.MinStock, TargetStock: row.TargetStock,
+			Supplier: row.Supplier, Barcode: row.Barcode, CreatedAt: row.CreatedAt,
 		}, row.Stock, row.StockState))
 	}
 	return items, nil
@@ -162,16 +163,17 @@ func optionalText(s string) *string {
 
 func (r *Repo) Update(ctx context.Context, orgID, id uuid.UUID, in ProductInput) (Product, error) {
 	row, err := r.q.UpdateProduct(ctx, sqlcdb.UpdateProductParams{
-		OrgID:      orgID,
-		ID:         id,
-		CategoryID: in.CategoryID,
-		Sku:        in.SKU,
-		Name:       in.Name,
-		Unit:       in.Unit,
-		Attributes: in.Attributes,
-		MinStock:   in.MinStock,
-		Supplier:   in.Supplier,
-		Barcode:    in.Barcode,
+		OrgID:       orgID,
+		ID:          id,
+		CategoryID:  in.CategoryID,
+		Sku:         in.SKU,
+		Name:        in.Name,
+		Unit:        in.Unit,
+		Attributes:  in.Attributes,
+		MinStock:    in.MinStock,
+		TargetStock: in.TargetStock,
+		Supplier:    in.Supplier,
+		Barcode:     in.Barcode,
 	})
 	if err != nil {
 		return Product{}, translateError(err)
@@ -288,15 +290,16 @@ func translateError(err error) error {
 
 func toProduct(row sqlcdb.Product) Product {
 	return Product{
-		ID:         row.ID,
-		CategoryID: row.CategoryID,
-		SKU:        row.Sku,
-		Name:       row.Name,
-		Unit:       row.Unit,
-		Attributes: json.RawMessage(row.Attributes),
-		MinStock:   row.MinStock,
-		Supplier:   row.Supplier,
-		Barcode:    row.Barcode,
-		CreatedAt:  row.CreatedAt,
+		ID:          row.ID,
+		CategoryID:  row.CategoryID,
+		SKU:         row.Sku,
+		Name:        row.Name,
+		Unit:        row.Unit,
+		Attributes:  json.RawMessage(row.Attributes),
+		MinStock:    row.MinStock,
+		TargetStock: row.TargetStock,
+		Supplier:    row.Supplier,
+		Barcode:     row.Barcode,
+		CreatedAt:   row.CreatedAt,
 	}
 }

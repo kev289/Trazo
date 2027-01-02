@@ -10,10 +10,10 @@
 -- name: CreateProduct :one
 INSERT INTO products (
     org_id, category_id, sku, name, unit,
-    attributes, min_stock, supplier, barcode
+    attributes, min_stock, target_stock, supplier, barcode
 ) VALUES (
     @org_id, @category_id, @sku, @name, @unit,
-    @attributes, @min_stock, @supplier, @barcode
+    @attributes, @min_stock, @target_stock, @supplier, @barcode
 )
 RETURNING *;
 
@@ -144,6 +144,7 @@ UPDATE products SET
     unit        = @unit,
     attributes  = @attributes,
     min_stock   = @min_stock,
+    target_stock = @target_stock,
     supplier    = @supplier,
     barcode     = @barcode
 WHERE org_id = @org_id AND id = @id

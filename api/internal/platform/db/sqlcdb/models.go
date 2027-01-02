@@ -39,17 +39,41 @@ type Organization struct {
 }
 
 type Product struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	CategoryID *uuid.UUID
-	Sku        string
-	Name       string
-	Unit       string
-	Attributes []byte
-	MinStock   float64
-	Supplier   *string
-	Barcode    *string
-	CreatedAt  time.Time
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	CategoryID  *uuid.UUID
+	Sku         string
+	Name        string
+	Unit        string
+	Attributes  []byte
+	MinStock    float64
+	Supplier    *string
+	Barcode     *string
+	CreatedAt   time.Time
+	TargetStock *float64
+}
+
+type PurchaseList struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	SiteID    uuid.UUID
+	Status    string
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+	ClosedBy  *uuid.UUID
+	ClosedAt  *time.Time
+}
+
+type PurchaseListItem struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	ListID           uuid.UUID
+	ProductID        uuid.UUID
+	Supplier         *string
+	Quantity         float64
+	ReceivedQuantity *float64
+	MovementID       *uuid.UUID
+	CreatedAt        time.Time
 }
 
 type Session struct {

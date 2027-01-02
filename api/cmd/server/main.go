@@ -24,6 +24,7 @@ import (
 	"github.com/kev289/trazo/api/internal/platform/db"
 	"github.com/kev289/trazo/api/internal/platform/db/sqlcdb"
 	"github.com/kev289/trazo/api/internal/products"
+	"github.com/kev289/trazo/api/internal/purchases"
 	"github.com/kev289/trazo/api/internal/realtime"
 	"github.com/kev289/trazo/api/internal/sites"
 	"github.com/kev289/trazo/api/internal/users"
@@ -80,6 +81,11 @@ func main() {
 	appURL, _ := url.Parse(cfg.AppURL) // already validated by config.Load
 	realtime.NewHandler(hub, realtime.Options{OriginPatterns: []string{appURL.Host}}).Register(protected)
 	labels.NewHandler(labels.NewService(labels.NewRepo(queries), cfg.AppURL)).Register(protected)
+	// Purchase lists: receiving one records its entries as movements, so it
+	// announces the new stock on the same hub.
+	purchasesSvc := purchases.NewService(purchases.NewRepo(pool))
+	purchasesSvc.PublishTo(hub)
+	purchases.NewHandler(purchasesSvc).Register(protected)
 
 	// Minimum stock alerts: the routes, plus the worker and its listener in
 	// the background (see internal/alerts). Every alert that opens, changes

@@ -54,9 +54,12 @@ type Product struct {
 	Unit       string          `json:"unit"`
 	Attributes json.RawMessage `json:"attributes"`
 	MinStock   float64         `json:"min_stock"`
-	Supplier   *string         `json:"supplier"`
-	Barcode    *string         `json:"barcode"`
-	CreatedAt  time.Time       `json:"created_at"`
+	// TargetStock is how much a site should have after a purchase (the
+	// purchase list suggests the difference). null = twice the minimum.
+	TargetStock *float64  `json:"target_stock"`
+	Supplier    *string   `json:"supplier"`
+	Barcode     *string   `json:"barcode"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // StockLevel is how much of a product there is at a site.
@@ -126,8 +129,10 @@ type ProductInput struct {
 	Unit       string          `json:"unit"`
 	Attributes json.RawMessage `json:"attributes"`
 	MinStock   float64         `json:"min_stock"`
-	Supplier   *string         `json:"supplier"`
-	Barcode    *string         `json:"barcode"`
+	// null (or left out) = twice the minimum; see Product.TargetStock.
+	TargetStock *float64 `json:"target_stock"`
+	Supplier    *string  `json:"supplier"`
+	Barcode     *string  `json:"barcode"`
 }
 
 // Page says which part of a list is requested.
@@ -249,6 +254,16 @@ func (s *Service) validate(ctx context.Context, orgID uuid.UUID, in ProductInput
 	}
 	if in.MinStock < 0 {
 		fields["min_stock"] = "negative"
+	}
+	// A target below the minimum would suggest buying too little to clear
+	// the alert.
+	if in.TargetStock != nil {
+		switch {
+		case *in.TargetStock < 0:
+			fields["target_stock"] = "negative"
+		case *in.TargetStock < in.MinStock:
+			fields["target_stock"] = "below_min"
+		}
 	}
 
 	// Attributes: if missing, an empty object. If present, they must be an object.
