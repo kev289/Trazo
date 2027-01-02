@@ -44,6 +44,10 @@ var (
 	// "the password is wrong" and "the user is deactivated". If they were
 	// different messages, anyone could find out which emails have an account.
 	ErrInvalidCredentials = errors.New("wrong email or password")
+
+	// ErrOrgSuspended is only answered after the password was right, so it
+	// reveals nothing to whoever does not know it.
+	ErrOrgSuspended = errors.New("the company is suspended")
 )
 
 // TooManyAttemptsError says how long to wait before trying again.
@@ -112,7 +116,12 @@ const (
 	EventLoginBlocked    = "login_blocked"
 	EventPasswordChanged = "password_changed"
 	EventLogoutAll       = "logout_all"
+	EventSupportGranted  = "support_granted"
+	EventSupportRevoked  = "support_revoked"
 )
+
+// The longest a company's admin can allow Trazo's support at once.
+const maxSupportDays = 30
 
 // NewSession is a session just opened: the token for the cookie and when it expires.
 type NewSession struct {
@@ -221,6 +230,9 @@ func (s *Service) Login(ctx context.Context, in LoginInput, client Client) (NewS
 	}
 	if err := s.limits.Reset(ctx, loginEmailRule, email); err != nil {
 		log.Printf("auth: clearing the login limit: %v", err)
+	}
+	if !c.OrgActive {
+		return NewSession{}, Profile{}, ErrOrgSuspended
 	}
 
 	// We use each login to sweep expired sessions. If it fails it is not a big
@@ -336,6 +348,35 @@ func (s *Service) ChangePassword(ctx context.Context, session Session, token str
 	}
 	s.log(ctx, &session.OrgID, &session.UserID, nil, EventPasswordChanged, client)
 	return nil
+}
+
+// SupportAccess is until when the company allows Trazo's support (nil: not now).
+func (s *Service) SupportAccess(ctx context.Context, orgID uuid.UUID) (*time.Time, error) {
+	until, err := s.repo.SupportAccess(ctx, orgID)
+	if err != nil || until == nil || until.Before(s.now()) {
+		return nil, err
+	}
+	return until, nil
+}
+
+// SetSupportAccess allows Trazo's support for days days (0 takes it back).
+// The console only shows it; the company's admin is the only one who gives it.
+func (s *Service) SetSupportAccess(ctx context.Context, session Session, days int, client Client) (*time.Time, error) {
+	if days < 0 || days > maxSupportDays {
+		return nil, &ValidationError{Fields: map[string]string{"days": "invalid_option"}}
+	}
+	var until *time.Time
+	kind := EventSupportRevoked
+	if days > 0 {
+		t := s.now().Add(time.Duration(days) * 24 * time.Hour)
+		until, kind = &t, EventSupportGranted
+	}
+	saved, err := s.repo.SetSupportAccess(ctx, session.OrgID, until)
+	if err != nil {
+		return nil, err
+	}
+	s.log(ctx, &session.OrgID, &session.UserID, nil, kind, client)
+	return saved, nil
 }
 
 // Events is the organization's sign-in log, newest first.

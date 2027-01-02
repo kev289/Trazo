@@ -87,6 +87,7 @@ type credentials struct {
 	OrgID        uuid.UUID
 	PasswordHash string
 	Active       bool
+	OrgActive    bool // false when the company is suspended
 }
 
 var errEmailNotFound = errors.New("email not registered")
@@ -99,7 +100,7 @@ func (r *Repo) Credentials(ctx context.Context, email string) (credentials, erro
 	if err != nil {
 		return credentials{}, err
 	}
-	c := credentials{UserID: row.ID, OrgID: row.OrgID, Active: row.Active}
+	c := credentials{UserID: row.ID, OrgID: row.OrgID, Active: row.Active, OrgActive: row.OrgStatus == "active"}
 	if row.PasswordHash != nil {
 		c.PasswordHash = *row.PasswordHash
 	}
@@ -173,6 +174,15 @@ func (r *Repo) ChangePassword(ctx context.Context, orgID, userID uuid.UUID, hash
 		}
 		return q.DeleteOtherUserSessions(ctx, sqlcdb.DeleteOtherUserSessionsParams{OrgID: orgID, UserID: userID, KeepTokenHash: keepToken})
 	})
+}
+
+// SupportAccess is until when the company allows Trazo's support; nil if not.
+func (r *Repo) SupportAccess(ctx context.Context, orgID uuid.UUID) (*time.Time, error) {
+	return r.q.GetSupportAccess(ctx, orgID)
+}
+
+func (r *Repo) SetSupportAccess(ctx context.Context, orgID uuid.UUID, until *time.Time) (*time.Time, error) {
+	return r.q.SetSupportAccess(ctx, sqlcdb.SetSupportAccessParams{Until: until, OrgID: orgID})
 }
 
 func (r *Repo) LogEvent(ctx context.Context, orgID, userID *uuid.UUID, email *string, kind string, client Client) error {

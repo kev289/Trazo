@@ -30,6 +30,27 @@ type Category struct {
 	CreatedAt       time.Time
 }
 
+type ConsoleEvent struct {
+	ID        uuid.UUID
+	AdminID   *uuid.UUID
+	Email     *string
+	OrgID     *uuid.UUID
+	Kind      string
+	Detail    *string
+	Ip        *string
+	CreatedAt time.Time
+}
+
+type ConsoleSession struct {
+	TokenHash  []byte
+	AdminID    uuid.UUID
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	Ip         *string
+	UserAgent  *string
+}
+
 type Count struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID
@@ -88,9 +109,22 @@ type Movement struct {
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
+	ID                 uuid.UUID
+	Name               string
+	CreatedAt          time.Time
+	Status             string
+	SuspendedAt        *time.Time
+	Plan               string
+	SupportAccessUntil *time.Time
+}
+
+type PlatformAdmin struct {
+	ID           uuid.UUID
+	Name         string
+	Email        string
+	PasswordHash string
+	Active       bool
+	CreatedAt    time.Time
 }
 
 type Product struct {

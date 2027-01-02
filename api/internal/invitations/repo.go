@@ -108,7 +108,7 @@ func (r *Repo) Preview(ctx context.Context, tokenHash []byte) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
-	if !usable(row.ExpiresAt, row.AcceptedAt, row.RevokedAt) {
+	if !usable(row.ExpiresAt, row.AcceptedAt, row.RevokedAt) || row.OrgStatus != "active" {
 		return Preview{}, ErrUnusable
 	}
 	return Preview{Company: row.OrgName, Email: row.Email, Role: row.Role, SiteName: row.SiteName}, nil
@@ -126,7 +126,8 @@ func (r *Repo) Accept(ctx context.Context, tokenHash []byte, name, passwordHash 
 		if err != nil {
 			return err
 		}
-		if !usable(inv.ExpiresAt, inv.AcceptedAt, inv.RevokedAt) {
+		// A suspended company takes no one in.
+		if !usable(inv.ExpiresAt, inv.AcceptedAt, inv.RevokedAt) || inv.OrgStatus != "active" {
 			return ErrUnusable
 		}
 		if inv.SiteID != nil {

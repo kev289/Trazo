@@ -22,23 +22,27 @@ RETURNING id, org_id, site_id, name, badge, role, email, active, created_at;
 -- Login: looks up the email across all organizations (the email is unique in
 -- all of Trazo).
 -- name: GetCredentials :one
-SELECT id, org_id, password_hash, active
-FROM users
-WHERE email = @email;
+SELECT u.id, u.org_id, u.password_hash, u.active, o.status AS org_status
+FROM users u
+JOIN organizations o ON o.id = u.org_id
+WHERE u.email = @email;
 
 -- name: CreateSession :exec
 INSERT INTO sessions (token_hash, org_id, user_id, expires_at, ip, user_agent)
 VALUES (@token_hash, @org_id, @user_id, @expires_at, @ip, @user_agent);
 
 -- Used by the middleware on every request. An expired session, or one of a
--- deactivated user, returns nothing, so it counts as "no session".
+-- deactivated user or a suspended company, returns nothing, so it counts as
+-- "no session".
 -- name: GetSession :one
 SELECT s.user_id, s.org_id, u.role, u.site_id, s.last_seen_at, s.created_at
 FROM sessions s
 JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
+JOIN organizations o ON o.id = s.org_id
 WHERE s.token_hash = @token_hash
   AND s.expires_at > now()
-  AND u.active;
+  AND u.active
+  AND o.status = 'active';
 
 -- RenewSession moves the idle expiry forward while the session is used, never
 -- past its hard limit. It returns the new expiry.
@@ -97,3 +101,12 @@ FROM users u
 JOIN organizations o ON o.id = u.org_id
 LEFT JOIN sites s ON s.org_id = u.org_id AND s.id = u.site_id
 WHERE u.org_id = @org_id AND u.id = @user_id;
+
+-- The support access a company's admin allows (the console sees it).
+-- name: GetSupportAccess :one
+SELECT support_access_until FROM organizations WHERE id = @org_id;
+
+-- name: SetSupportAccess :one
+UPDATE organizations SET support_access_until = sqlc.narg('until')
+WHERE id = @org_id
+RETURNING support_access_until;

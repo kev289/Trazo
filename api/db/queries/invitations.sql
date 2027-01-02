@@ -35,17 +35,18 @@ WHERE org_id = @org_id AND id = @id AND accepted_at IS NULL AND revoked_at IS NU
 -- What the person who opens the link sees: the company, the email and the role.
 -- name: InvitationByToken :one
 SELECT i.id, i.org_id, i.email, i.role, i.site_id, i.expires_at, i.accepted_at, i.revoked_at,
-       o.name AS org_name, s.name AS site_name
+       o.name AS org_name, o.status AS org_status, s.name AS site_name
 FROM invitations i
 JOIN organizations o ON o.id = i.org_id
 LEFT JOIN sites s ON s.org_id = i.org_id AND s.id = i.site_id
 WHERE i.token_hash = @token_hash;
 
 -- name: LockInvitationByToken :one
-SELECT id, org_id, email, role, site_id, expires_at, accepted_at, revoked_at
-FROM invitations
-WHERE token_hash = @token_hash
-FOR UPDATE;
+SELECT i.id, i.org_id, i.email, i.role, i.site_id, i.expires_at, i.accepted_at, i.revoked_at, o.status AS org_status
+FROM invitations i
+JOIN organizations o ON o.id = i.org_id
+WHERE i.token_hash = @token_hash
+FOR UPDATE OF i;
 
 -- name: MarkInvitationAccepted :exec
 UPDATE invitations SET accepted_at = now(), user_id = @user_id

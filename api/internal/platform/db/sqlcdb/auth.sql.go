@@ -16,7 +16,7 @@ const createOrganization = `-- name: CreateOrganization :one
 
 INSERT INTO organizations (name)
 VALUES ($1)
-RETURNING id, name, created_at
+RETURNING id, name, created_at, status, suspended_at, plan, support_access_until
 `
 
 // Queries for the auth module: company sign-up, login and sessions.
@@ -26,7 +26,15 @@ RETURNING id, name, created_at
 func (q *Queries) CreateOrganization(ctx context.Context, name string) (Organization, error) {
 	row := q.db.QueryRow(ctx, createOrganization, name)
 	var i Organization
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.Status,
+		&i.SuspendedAt,
+		&i.Plan,
+		&i.SupportAccessUntil,
+	)
 	return i, err
 }
 
@@ -187,9 +195,10 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, arg DeleteUserSessions
 }
 
 const getCredentials = `-- name: GetCredentials :one
-SELECT id, org_id, password_hash, active
-FROM users
-WHERE email = $1
+SELECT u.id, u.org_id, u.password_hash, u.active, o.status AS org_status
+FROM users u
+JOIN organizations o ON o.id = u.org_id
+WHERE u.email = $1
 `
 
 type GetCredentialsRow struct {
@@ -197,6 +206,7 @@ type GetCredentialsRow struct {
 	OrgID        uuid.UUID
 	PasswordHash *string
 	Active       bool
+	OrgStatus    string
 }
 
 // Login: looks up the email across all organizations (the email is unique in
@@ -209,6 +219,7 @@ func (q *Queries) GetCredentials(ctx context.Context, email *string) (GetCredent
 		&i.OrgID,
 		&i.PasswordHash,
 		&i.Active,
+		&i.OrgStatus,
 	)
 	return i, err
 }
@@ -277,9 +288,11 @@ const getSession = `-- name: GetSession :one
 SELECT s.user_id, s.org_id, u.role, u.site_id, s.last_seen_at, s.created_at
 FROM sessions s
 JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
+JOIN organizations o ON o.id = s.org_id
 WHERE s.token_hash = $1
   AND s.expires_at > now()
   AND u.active
+  AND o.status = 'active'
 `
 
 type GetSessionRow struct {
@@ -292,7 +305,8 @@ type GetSessionRow struct {
 }
 
 // Used by the middleware on every request. An expired session, or one of a
-// deactivated user, returns nothing, so it counts as "no session".
+// deactivated user or a suspended company, returns nothing, so it counts as
+// "no session".
 func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
 	row := q.db.QueryRow(ctx, getSession, tokenHash)
 	var i GetSessionRow
@@ -305,6 +319,18 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getSupportAccess = `-- name: GetSupportAccess :one
+SELECT support_access_until FROM organizations WHERE id = $1
+`
+
+// The support access a company's admin allows (the console sees it).
+func (q *Queries) GetSupportAccess(ctx context.Context, orgID uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, getSupportAccess, orgID)
+	var support_access_until *time.Time
+	err := row.Scan(&support_access_until)
+	return support_access_until, err
 }
 
 const insertAuthEvent = `-- name: InsertAuthEvent :exec
@@ -426,4 +452,22 @@ type SetPasswordHashParams struct {
 func (q *Queries) SetPasswordHash(ctx context.Context, arg SetPasswordHashParams) error {
 	_, err := q.db.Exec(ctx, setPasswordHash, arg.PasswordHash, arg.OrgID, arg.UserID)
 	return err
+}
+
+const setSupportAccess = `-- name: SetSupportAccess :one
+UPDATE organizations SET support_access_until = $1
+WHERE id = $2
+RETURNING support_access_until
+`
+
+type SetSupportAccessParams struct {
+	Until *time.Time
+	OrgID uuid.UUID
+}
+
+func (q *Queries) SetSupportAccess(ctx context.Context, arg SetSupportAccessParams) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, setSupportAccess, arg.Until, arg.OrgID)
+	var support_access_until *time.Time
+	err := row.Scan(&support_access_until)
+	return support_access_until, err
 }

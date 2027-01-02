@@ -75,3 +75,14 @@ func NormalizeEmail(email string) (string, error) {
 	}
 	return e, nil
 }
+
+// PasswordMatches compares a password with its hash for other modules (the
+// console). An empty hash (no such account) is compared against dummyHash,
+// so the answer takes the same time either way.
+func PasswordMatches(hash, password string) bool {
+	if hash == "" {
+		passwordMatches(dummyHash(), password)
+		return false
+	}
+	return passwordMatches(hash, password)
+}

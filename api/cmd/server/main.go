@@ -18,6 +18,7 @@ import (
 	"github.com/kev289/trazo/api/internal/alerts"
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/categories"
+	"github.com/kev289/trazo/api/internal/console"
 	"github.com/kev289/trazo/api/internal/counts"
 	"github.com/kev289/trazo/api/internal/invitations"
 	"github.com/kev289/trazo/api/internal/invoices"
@@ -77,6 +78,9 @@ func main() {
 	ip := clientip.Resolver{TrustProxy: cfg.TrustProxy}
 	limiter := ratelimit.New(pool)
 	auth.NewHandler(authSvc, auth.Options{SecureCookie: !cfg.DevMode, IP: ip, SignupEnabled: cfg.SignupEnabled}).Register(mux, protected)
+	// The platform console, for the people who run Trazo: its own session and
+	// its own routes under /console, outside the companies' middleware.
+	console.NewHandler(console.NewService(console.NewRepo(pool), cfg.AppURL), ip, !cfg.DevMode).Register(mux)
 	// Invitations: an admin invites people by email; the link's routes are public.
 	invitations.NewHandler(invitations.NewService(invitations.NewRepo(pool), authSvc, cfg.AppURL), limiter, ip, !cfg.DevMode).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)

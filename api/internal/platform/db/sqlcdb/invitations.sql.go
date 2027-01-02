@@ -109,7 +109,7 @@ func (q *Queries) InsertInvitation(ctx context.Context, arg InsertInvitationPara
 
 const invitationByToken = `-- name: InvitationByToken :one
 SELECT i.id, i.org_id, i.email, i.role, i.site_id, i.expires_at, i.accepted_at, i.revoked_at,
-       o.name AS org_name, s.name AS site_name
+       o.name AS org_name, o.status AS org_status, s.name AS site_name
 FROM invitations i
 JOIN organizations o ON o.id = i.org_id
 LEFT JOIN sites s ON s.org_id = i.org_id AND s.id = i.site_id
@@ -126,6 +126,7 @@ type InvitationByTokenRow struct {
 	AcceptedAt *time.Time
 	RevokedAt  *time.Time
 	OrgName    string
+	OrgStatus  string
 	SiteName   *string
 }
 
@@ -143,6 +144,7 @@ func (q *Queries) InvitationByToken(ctx context.Context, tokenHash []byte) (Invi
 		&i.AcceptedAt,
 		&i.RevokedAt,
 		&i.OrgName,
+		&i.OrgStatus,
 		&i.SiteName,
 	)
 	return i, err
@@ -198,10 +200,11 @@ func (q *Queries) ListPendingInvitations(ctx context.Context, orgID uuid.UUID) (
 }
 
 const lockInvitationByToken = `-- name: LockInvitationByToken :one
-SELECT id, org_id, email, role, site_id, expires_at, accepted_at, revoked_at
-FROM invitations
-WHERE token_hash = $1
-FOR UPDATE
+SELECT i.id, i.org_id, i.email, i.role, i.site_id, i.expires_at, i.accepted_at, i.revoked_at, o.status AS org_status
+FROM invitations i
+JOIN organizations o ON o.id = i.org_id
+WHERE i.token_hash = $1
+FOR UPDATE OF i
 `
 
 type LockInvitationByTokenRow struct {
@@ -213,6 +216,7 @@ type LockInvitationByTokenRow struct {
 	ExpiresAt  time.Time
 	AcceptedAt *time.Time
 	RevokedAt  *time.Time
+	OrgStatus  string
 }
 
 func (q *Queries) LockInvitationByToken(ctx context.Context, tokenHash []byte) (LockInvitationByTokenRow, error) {
@@ -227,6 +231,7 @@ func (q *Queries) LockInvitationByToken(ctx context.Context, tokenHash []byte) (
 		&i.ExpiresAt,
 		&i.AcceptedAt,
 		&i.RevokedAt,
+		&i.OrgStatus,
 	)
 	return i, err
 }

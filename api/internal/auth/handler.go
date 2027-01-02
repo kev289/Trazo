@@ -56,6 +56,8 @@ func (h *Handler) Register(public, protected *http.ServeMux) {
 	protected.HandleFunc("POST /me/password", h.changePassword)
 	protected.HandleFunc("POST /auth/logout-all", h.logoutAll)
 	protected.HandleFunc("GET /security/events", RequireRole(RoleAdmin, h.events))
+	protected.HandleFunc("GET /organization/support", RequireRole(RoleAdmin, h.supportAccess))
+	protected.HandleFunc("PUT /organization/support", RequireRole(RoleAdmin, h.setSupportAccess))
 }
 
 // GET /auth/config: what the sign-in screens need to know before a session,
@@ -173,6 +175,36 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 	httpjson.Write(w, http.StatusOK, map[string]any{"events": events})
 }
 
+// GET /organization/support: until when Trazo's support may look (admins).
+func (h *Handler) supportAccess(w http.ResponseWriter, r *http.Request) {
+	session, _ := SessionFrom(r.Context())
+	until, err := h.svc.SupportAccess(r.Context(), session.OrgID)
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, map[string]any{"until": until})
+}
+
+// PUT /organization/support {"days": 7}: allows Trazo's support for that many
+// days; 0 takes it back.
+func (h *Handler) setSupportAccess(w http.ResponseWriter, r *http.Request) {
+	session, _ := SessionFrom(r.Context())
+	var in struct {
+		Days int `json:"days"`
+	}
+	if err := httpjson.Decode(w, r, &in); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	until, err := h.svc.SetSupportAccess(r.Context(), session, in.Days, h.client(r))
+	if err != nil {
+		respondError(w, err)
+		return
+	}
+	httpjson.Write(w, http.StatusOK, map[string]any{"until": until})
+}
+
 // respondError turns the module's errors into HTTP codes.
 func respondError(w http.ResponseWriter, err error) {
 	var valErr *ValidationError
@@ -192,6 +224,8 @@ func respondError(w http.ResponseWriter, err error) {
 		httpjson.WriteError(w, http.StatusTooManyRequests, "too_many_attempts", err.Error())
 	case errors.Is(err, errInvalidSession):
 		httpjson.WriteError(w, http.StatusUnauthorized, "no_session", "sign in to continue")
+	case errors.Is(err, ErrOrgSuspended):
+		httpjson.WriteError(w, http.StatusForbidden, "organization_suspended", err.Error())
 	case errors.Is(err, ErrEmailInUse):
 		httpjson.WriteError(w, http.StatusConflict, "email_in_use", err.Error())
 	default:
