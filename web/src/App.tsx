@@ -21,6 +21,10 @@ import { InvoicesPage } from '@/features/invoices/pages/InvoicesPage'
 import { SecurityPage } from '@/features/security/pages/SecurityPage'
 import { InvitePage } from '@/features/people/pages/InvitePage'
 import { PeoplePage } from '@/features/people/pages/PeoplePage'
+import { ConsoleFrame } from '@/features/console/components/ConsoleFrame'
+import { ConsoleLoginPage } from '@/features/console/pages/ConsoleLoginPage'
+import { ConsoleOrgPage } from '@/features/console/pages/ConsoleOrgPage'
+import { ConsoleOrgsPage } from '@/features/console/pages/ConsoleOrgsPage'
 import { MovementPanelProvider } from '@/features/movements/components/MovementPanel'
 import { QrRedirect } from '@/features/scanner/pages/QrRedirect'
 import { ScannerPage } from '@/features/scanner/pages/ScannerPage'
@@ -49,6 +53,13 @@ export default function App() {
       <Route path="/signup" element={<SignupPage />} />
       {/* The link of an invitation: public, the person has no session yet. */}
       <Route path="/invite/:token" element={<InvitePage />} />
+
+      {/* The platform console: its own sign-in and session, no dock. */}
+      <Route path="/console/login" element={<ConsoleLoginPage />} />
+      <Route element={<ConsoleFrame />}>
+        <Route path="/console" element={<ConsoleOrgsPage />} />
+        <Route path="/console/orgs/:id" element={<ConsoleOrgPage />} />
+      </Route>
 
       <Route element={<ProtectedRoute />}>
         {/* The link inside the QR of a printed label. Keep it stable. */}

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { ErrorWithRetry, Loading } from '@/components/ui/Status'
 import { useSession } from '@/features/auth/api'
-import { deviceName, useAuthEvents, useLogoutAll } from '@/features/security/api'
+import { deviceName, useAuthEvents, useLogoutAll, useSetSupportAccess, useSupportAccess } from '@/features/security/api'
 import { usePasswordForm } from '@/features/security/hooks/usePasswordForm'
 import { ApiError } from '@/lib/api'
 import { errorMessage, fieldErrorMessage } from '@/lib/errors'
@@ -30,6 +30,7 @@ export function SecurityPage() {
       </header>
       {profile?.user.email && <PasswordForm />}
       <SignOutEverywhere />
+      {isAdmin && <SupportAccess />}
       {isAdmin && <SignInLog />}
     </>
   )
@@ -134,6 +135,43 @@ function SignOutEverywhere() {
         ) : (
           <button type="button" className={ui.button()} onClick={() => setConfirming(true)}>
             {t('security.everywhere.start')}
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// SupportAccess: the company's admin decides whether Trazo's support may look
+// at the account, for a few days. Only they can give it, and it is logged.
+function SupportAccess() {
+  const { t } = useTranslation()
+  const support = useSupportAccess(true)
+  const set = useSetSupportAccess()
+  const until = support.data ?? null
+
+  return (
+    <section className={cx(ui.card, ui.form, 'mb-6')}>
+      <h2>{t('security.support.title')}</h2>
+      <p className="text-muted">{t('security.support.hint')}</p>
+      {until ? (
+        <p>{t('security.support.until', { date: formatDateTime(until) })}</p>
+      ) : (
+        support.isSuccess && <p>{t('security.support.none')}</p>
+      )}
+      {set.isError && (
+        <p className={ui.notice('error')} role="alert">
+          {errorMessage(set.error)}
+        </p>
+      )}
+      <div className={ui.formActions}>
+        {until ? (
+          <button type="button" className={ui.button()} disabled={set.isPending} onClick={() => set.mutate(0)}>
+            {t('security.support.revoke')}
+          </button>
+        ) : (
+          <button type="button" className={ui.button()} disabled={set.isPending || !support.isSuccess} onClick={() => set.mutate(7)}>
+            {t('security.support.grant')}
           </button>
         )}
       </div>

@@ -4,7 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { sessionKey } from '@/features/auth/api'
 import { api } from '@/lib/api'
 
-export type AuthEventKind = 'login_ok' | 'login_failed' | 'login_blocked' | 'password_changed' | 'logout_all'
+export type AuthEventKind =
+  | 'login_ok'
+  | 'login_failed'
+  | 'login_blocked'
+  | 'password_changed'
+  | 'logout_all'
+  | 'support_granted'
+  | 'support_revoked'
 
 export type AuthEvent = {
   id: string
@@ -22,6 +29,27 @@ export function useAuthEvents(enabled: boolean) {
     queryKey: ['security', 'events'],
     queryFn: () => api<{ events: AuthEvent[] }>('/security/events').then((r) => r.events),
     enabled,
+  })
+}
+
+// useSupportAccess is until when the company allows Trazo's support (null: not now).
+export function useSupportAccess(enabled: boolean) {
+  return useQuery({
+    queryKey: ['security', 'support'],
+    queryFn: () => api<{ until: string | null }>('/organization/support').then((r) => r.until),
+    enabled,
+  })
+}
+
+// useSetSupportAccess allows the support for some days, or takes it back with 0.
+export function useSetSupportAccess() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (days: number) => api<{ until: string | null }>('/organization/support', { method: 'PUT', body: { days } }),
+    onSuccess: (r) => {
+      queryClient.setQueryData(['security', 'support'], r.until)
+      queryClient.invalidateQueries({ queryKey: ['security', 'events'] })
+    },
   })
 }
 

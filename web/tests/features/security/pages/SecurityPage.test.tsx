@@ -25,6 +25,7 @@ function render(role: 'admin' | 'operator', extra: Parameters<typeof mockApi>[0]
   const api = mockApi({
     'GET /me': () => ({ body: withEmail(role) }),
     'GET /security/events': () => ({ body: { events: [failed] } }),
+    'GET /organization/support': () => ({ body: { until: null } }),
     ...extra,
   })
   renderWithProviders(<SecurityPage />, { route: '/settings/security', path: '/settings/security' })
@@ -78,6 +79,17 @@ describe('SecurityPage', () => {
     expect(await screen.findByLabelText('Contraseña actual')).toBeInTheDocument()
     expect(screen.queryByText('Inicios de sesión de la empresa')).not.toBeInTheDocument()
     expect(calls.some((c) => c.path === '/security/events')).toBe(false)
+  })
+})
+
+describe('SecurityPage support access', () => {
+  it('lets an admin allow the support for 7 days and take it back', async () => {
+    const { calls } = render('admin', { 'PUT /organization/support': ({ body }) => ({ body: { until: body.days ? '2027-01-09T16:00:00Z' : null } }) })
+    expect(await screen.findByText('Ahora el soporte de Trazo no tiene acceso.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Permitir por 7 días' }))
+    expect(calls.find((c) => c.path === '/organization/support' && c.method === 'PUT')?.body).toEqual({ days: 7 })
+    await userEvent.click(await screen.findByRole('button', { name: 'Quitar el acceso' }))
+    expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ days: 0 })
   })
 })
 

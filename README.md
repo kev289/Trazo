@@ -95,6 +95,7 @@ go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 \
 export DATABASE_URL="postgres://trazo:trazo@localhost:5432/trazo?sslmode=disable"
 export TRAZO_DEV_MODE=true
 export TRAZO_APP_URL=http://localhost:5173   # goes inside the QR of the labels
+export TRAZO_SIGNUP_ENABLED=true             # public sign-up, only on your machine
 go run ./cmd/server
 # GET http://localhost:8080/health
 
@@ -129,11 +130,18 @@ In development, Vite forwards `/api/*` to the API (`/api/products` → `localhos
 
 ## Login and sessions
 
-- `POST /auth/signup` creates a company, its first site and the admin user, and leaves the session started.
-- `POST /auth/login` and `POST /auth/logout` start and end the session. The session travels in the `trazo_session` cookie (HttpOnly, Secure, SameSite=Lax) and lasts 7 days.
-- `GET /me` returns the user, their organization and their site.
-- `GET /users`, `POST /users` and `POST /users/{id}/deactivate` are admin only.
+- `POST /auth/signup` creates a company, its first site and the admin user, and leaves the session started. It only works with `TRAZO_SIGNUP_ENABLED=true`: in production companies are created from the platform console.
+- `POST /auth/login` and `POST /auth/logout` start and end the session. The session travels in the `trazo_session` cookie (HttpOnly, Secure, SameSite=Lax); it ends after 7 days without use and 30 days after the login.
+- `GET /me` returns the user, their organization and their site. `POST /me/password` changes the password and closes the other sessions; `POST /auth/logout-all` signs out everywhere.
+- `GET /users`, `POST /users` and `POST /users/{id}/deactivate` are admin only. An admin invites people by email with `POST /invitations`.
 - Any route that is not public requires a session (401). A role without permission gets 403.
+- Failed logins are limited per email and per IP, and every request per IP, with the counters in Postgres. Behind a reverse proxy set `TRAZO_TRUST_PROXY=true`.
+
+**Platform console** (`/console` in the web app): for the people who run Trazo, with its own accounts, session and routes under `/console`. It creates companies (with their first site and an invitation for their admin), suspends them and sets their plan, without seeing their inventory. Create your console account on the server (the password is read from the terminal):
+
+```bash
+go run ./cmd/console-admin -name "Your name" -email you@example.com
+```
 
 Try it with curl:
 

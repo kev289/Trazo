@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LinkReveal } from '@/components/ui/LinkReveal'
 import { Select } from '@/components/ui/Select'
 import { useInvite, type Role } from '@/features/people/api'
 import type { Site } from '@/features/sites/api'
@@ -15,27 +16,16 @@ export function InviteForm({ sites }: { sites: Site[] }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('operator')
   const [siteId, setSiteId] = useState('')
-  const [copied, setCopied] = useState(false)
   const needsSite = role === 'operator' && !siteId
   const fields = invite.error instanceof ApiError && invite.error.code === 'invalid_input' ? invite.error.details : {}
 
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!email.trim() || needsSite) return
-    setCopied(false)
     invite.mutate(
       { email: email.trim(), role, site_id: role === 'operator' ? siteId : null },
       { onSuccess: () => setEmail('') },
     )
-  }
-
-  async function copy(link: string) {
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
   }
 
   return (
@@ -78,13 +68,7 @@ export function InviteForm({ sites }: { sites: Site[] }) {
         </p>
       )}
       {invite.isSuccess && (
-        <div className={ui.notice('ok')} role="status">
-          <p className="mt-0">{t('people.invite.ready', { email: invite.data.invitation.email })}</p>
-          <p className="break-all font-mono text-sm">{invite.data.link}</p>
-          <button type="button" className={ui.button('default', 'small')} onClick={() => copy(invite.data.link)}>
-            {copied ? t('people.invite.copied') : t('people.invite.copy')}
-          </button>
-        </div>
+        <LinkReveal key={invite.data.link} message={t('people.invite.ready', { email: invite.data.invitation.email })} link={invite.data.link} />
       )}
       <div className={ui.formActions}>
         <button type="submit" className={ui.button('primary')} disabled={!email.trim() || needsSite || invite.isPending}>
