@@ -22,6 +22,8 @@ import { ScannerPage } from '@/features/scanner/pages/ScannerPage'
 import { SettingsPage } from '@/features/settings/pages/SettingsPage'
 import { SitesPage } from '@/features/sites/pages/SitesPage'
 import { DataPage } from '@/features/sheets/pages/DataPage'
+import { CountPage } from '@/features/counts/pages/CountPage'
+import { CountsPage } from '@/features/counts/pages/CountsPage'
 
 // The app's route map. Nested routes inherit from their parent: everything
 // inside <ProtectedRoute> requires a session, and everything inside <Layout>
@@ -52,6 +54,8 @@ export default function App() {
             <Route path="/products/:id" element={<ProductDetailPage />} />
             <Route path="/products/:id/edit" element={<ProductFormPage />} />
             <Route path="/movements" element={<MovementsPage />} />
+            <Route path="/counts" element={<CountsPage />} />
+            <Route path="/counts/:id" element={<CountPage />} />
             <Route path="/scan" element={<ScannerPage />} />
             <Route path="/labels" element={<LabelsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { MovementHistory } from '@/features/movements/components/MovementHistory'
 import { useMovementPanel } from '@/features/movements/components/MovementPanel'
 import { PlusIcon } from '@/components/ui/Icons'
@@ -27,6 +27,10 @@ export function MovementsPage() {
       <header className={ui.pageHeader}>
         <h1>{t('movements.title')}</h1>
         <div className={ui.pageHeaderActions}>
+          {/* A count also changes the stock, with adjustments: it lives next to the history. */}
+          <Link to="/counts" className={ui.button()}>
+            {t('movements.counts')}
+          </Link>
           <button type="button" className={ui.button('primary')} onClick={() => panel.open({ productId })}>
             <PlusIcon />
             {t('movements.form.title')}
