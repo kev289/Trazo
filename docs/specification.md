@@ -123,6 +123,7 @@ products      1──* stock_levels *──1 sites
 products      1──* movements *──1 sites
 users         1──* movements
 sites         1──* purchase_lists 1──* purchase_list_items *──1 products
+sites         1──* counts 1──* count_lines *──1 products
 ```
 
 SQL draft (PostgreSQL). The current version is in `api/db/migrations/0002_base_tables.sql` and `0003_auth.sql`; if they differ, the migrations rule.
@@ -326,7 +327,7 @@ REST with JSON. Draft of the v1 routes:
 | `POST` | `/movements` | Record a stock in, stock out or adjustment (done) |
 | `POST` | `/transfers` | Transfer between sites (done) |
 | `GET` | `/movements?product_id=&site_id=&from=&to=` | History, newest first (done) |
-| `POST` | `/counts` | Record a physical count |
+| `POST` | `/counts` | Open a physical count (admin); `PUT /counts/{id}/lines/{line_id}` and `POST /counts/{id}/lines` record what was counted, `POST /counts/{id}/confirm` turns the differences into adjustments |
 | `GET` | `/alerts?site_id=` | Active alerts (an operator only sees their site) with counts (done) |
 | `POST` | `/alerts/{id}/acknowledge` | Mark an alert as seen (done) |
 | `PUT` | `/products/{id}/sites/{site_id}/min-stock` | A site's own minimum, or `null` for the product's (admin, done) |
@@ -435,7 +436,7 @@ Maintenance is the first niche. Inside, the product stays generic, so the same f
 2. **Purchase list, Excel import and physical counts.**
    - **Purchase list** (done: `internal/purchases`, `/purchases` in the app, linked from Alerts). Built from the stock alerts: each product gets a target stock, and the list suggests what is needed to reach it. The list can be edited before it is used, is grouped by supplier (products already have a `supplier` field) and exports to Excel (`excelize`), CSV or a PDF ticket. When the goods arrive, marking the list as received creates the stock in movements automatically. It is a list for whoever buys, not a purchase order: no approvals, supplier prices or invoices (see [out of scope](#5-out-of-scope)). How it works today: each site has at most one open list; the target stock is `products.target_stock`, or twice the minimum when it is empty, and never below the minimum; the supplier is copied from the product and can be changed on the list; only admins use it; receiving asks how much of each item arrived (everything as listed by default) and records all the entries in one transaction, once.
    - **Excel import with an onboarding wizard** (done: `internal/sheets`, Settings → Import and export, with the exports of products and stock and of the movement history). Most customers start from a spreadsheet. The wizard takes the file, maps its columns to Trazo's fields (code, name, category, site, location, quantity, minimum, supplier), shows the rows that fail and creates the products with their opening stock as movements. How it works today: .xlsx or .csv up to 5 MB and 5,000 rows; Trazo suggests the mapping from the headings; a SKU repeated on several rows is one product with stock at several sites; an unknown category is created empty; a SKU or barcode that already exists fails its row (the import only creates, it never updates); the person can import the rows that pass and leave the failing ones; everything is written in one transaction. The products export uses the same columns, so a file can go out and come back.
-   - **Physical counts, cyclic and full.** The item still pending from v1. A cyclic count covers part of a site (a rack or a category, for example) on a schedule; a full count covers the whole site. Trazo compares what was counted with what it has, shows the differences per site, and confirming the count creates the adjustment movements for the variance.
+   - **Physical counts, cyclic and full** (done: `internal/counts`, `/counts` in the app, linked from Movements). The item still pending from v1. A cyclic count covers part of a site (a rack or a category, for example) on a schedule; a full count covers the whole site. Trazo compares what was counted with what it has, shows the differences per site, and confirming the count creates the adjustment movements for the variance. How it works today: an admin opens a full count or a cycle count of a category, a location prefix (a shelf) or both; each site has at most one open count; admins and the site's operators type what they count, line by line or by scanning a code (a product that was not on the count is added); the difference is against the stock when that line was counted, so movements made while counting are kept; on confirming, the lines nobody counted can be taken as 0; the adjustments carry the count's note. Counts on a schedule are still to do.
 3. **Security hardening.**
    - Rate limit per IP, with the counters stored in Postgres so it works with several copies of the API (the login limit moves there too).
    - CSRF protection by checking the `Origin` header on every request that changes data.
