@@ -238,6 +238,18 @@ func (s *Service) Login(ctx context.Context, in LoginInput, client Client) (NewS
 	return session, profile, err
 }
 
+// StartSession opens a session for a user just created elsewhere (an
+// accepted invitation) and logs it as a sign-in.
+func (s *Service) StartSession(ctx context.Context, orgID, userID uuid.UUID, email string, client Client) (NewSession, Profile, error) {
+	session, err := s.newSession(ctx, orgID, userID, client)
+	if err != nil {
+		return NewSession{}, Profile{}, err
+	}
+	s.log(ctx, &orgID, &userID, &email, EventLoginOK, client)
+	profile, err := s.repo.Profile(ctx, orgID, userID)
+	return session, profile, err
+}
+
 // failLogin counts a failed login for the email and the IP, and logs it in the
 // organization of the account when the email has one.
 func (s *Service) failLogin(ctx context.Context, email string, c *credentials, client Client) {

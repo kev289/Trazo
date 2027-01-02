@@ -58,6 +58,21 @@ type CountLine struct {
 	MovementID       *uuid.UUID
 }
 
+type Invitation struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Email      string
+	Role       string
+	SiteID     *uuid.UUID
+	TokenHash  []byte
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	AcceptedAt *time.Time
+	UserID     *uuid.UUID
+	RevokedAt  *time.Time
+}
+
 type Movement struct {
 	ID             uuid.UUID
 	OrgID          uuid.UUID

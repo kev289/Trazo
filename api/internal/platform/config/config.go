@@ -30,6 +30,11 @@ type Config struct {
 	// from X-Forwarded-For, for the rate limits and the sign-in log. Without a
 	// proxy it must stay off, or anyone could pick the address they want.
 	TrustProxy bool
+
+	// SignupEnabled (TRAZO_SIGNUP_ENABLED=true) opens the public sign-up,
+	// where anyone creates a company. Off by default: in production the
+	// companies are created from the platform console.
+	SignupEnabled bool
 }
 
 // Load reads the environment variables. It returns an error if something
@@ -41,6 +46,8 @@ func Load() (Config, error) {
 		DevMode:     os.Getenv("TRAZO_DEV_MODE") == "true",
 		AppURL:      strings.TrimRight(os.Getenv("TRAZO_APP_URL"), "/"),
 		TrustProxy:  os.Getenv("TRAZO_TRUST_PROXY") == "true",
+
+		SignupEnabled: os.Getenv("TRAZO_SIGNUP_ENABLED") == "true",
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"

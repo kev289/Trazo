@@ -19,6 +19,7 @@ import (
 	"github.com/kev289/trazo/api/internal/auth"
 	"github.com/kev289/trazo/api/internal/categories"
 	"github.com/kev289/trazo/api/internal/counts"
+	"github.com/kev289/trazo/api/internal/invitations"
 	"github.com/kev289/trazo/api/internal/invoices"
 	"github.com/kev289/trazo/api/internal/labels"
 	"github.com/kev289/trazo/api/internal/movements"
@@ -74,7 +75,10 @@ func main() {
 	// main is the only one that knows the three pieces and connects them.
 	authSvc := auth.NewService(auth.NewRepo(pool))
 	ip := clientip.Resolver{TrustProxy: cfg.TrustProxy}
-	auth.NewHandler(authSvc, auth.Options{SecureCookie: !cfg.DevMode, IP: ip}).Register(mux, protected)
+	limiter := ratelimit.New(pool)
+	auth.NewHandler(authSvc, auth.Options{SecureCookie: !cfg.DevMode, IP: ip, SignupEnabled: cfg.SignupEnabled}).Register(mux, protected)
+	// Invitations: an admin invites people by email; the link's routes are public.
+	invitations.NewHandler(invitations.NewService(invitations.NewRepo(pool), authSvc, cfg.AppURL), limiter, ip, !cfg.DevMode).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
 	products.NewHandler(products.NewService(products.NewRepo(queries))).Register(protected)
 	sites.NewHandler(sites.NewService(sites.NewRepo(pool))).Register(protected)
@@ -124,7 +128,6 @@ func main() {
 	//   - the CSRF check: a browser on another site cannot change data;
 	//   - a limit per IP of 1,200 requests a minute. A whole office can share
 	//     one IP, so it is high; the logins have their own, lower limits.
-	limiter := ratelimit.New(pool)
 	background.Go(func() { limiter.RunSweeper(ctx, 10*time.Minute) })
 	apiRule := ratelimit.Rule{Bucket: "api_ip", Max: 1200, Window: time.Minute}
 	handler, err := middleware.CrossOrigin([]string{cfg.AppURL}, ratelimit.PerIP(limiter, apiRule, ip.IP, mux))

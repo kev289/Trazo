@@ -16,20 +16,26 @@ import (
 
 // Handler exposes the auth routes.
 type Handler struct {
-	svc     *Service
-	cookies cookies
-	ip      clientip.Resolver
+	svc      *Service
+	cookies  cookies
+	ip       clientip.Resolver
+	signupOn bool
 }
 
 // Options of the handler. SecureCookie must be true in production; IP says
 // how to read the client's address (behind a proxy or not).
+//
+// SignupEnabled opens POST /auth/signup, where anyone creates a company. In
+// production it stays off: companies are created from the platform console
+// and people come in by invitation.
 type Options struct {
-	SecureCookie bool
-	IP           clientip.Resolver
+	SecureCookie  bool
+	IP            clientip.Resolver
+	SignupEnabled bool
 }
 
 func NewHandler(svc *Service, opts Options) *Handler {
-	return &Handler{svc: svc, cookies: cookies{secure: opts.SecureCookie}, ip: opts.IP}
+	return &Handler{svc: svc, cookies: cookies{secure: opts.SecureCookie}, ip: opts.IP, signupOn: opts.SignupEnabled}
 }
 
 func (h *Handler) client(r *http.Request) Client {
@@ -40,6 +46,7 @@ func (h *Handler) client(r *http.Request) Client {
 //   - public: can be called without a session (sign-up, login, logout).
 //   - protected: goes through Middleware.Require first (GET /me).
 func (h *Handler) Register(public, protected *http.ServeMux) {
+	public.HandleFunc("GET /auth/config", h.config)
 	public.HandleFunc("POST /auth/signup", h.signup)
 	public.HandleFunc("POST /auth/login", h.login)
 	// Logout is public on purpose: it has to work even if the session already
@@ -51,8 +58,18 @@ func (h *Handler) Register(public, protected *http.ServeMux) {
 	protected.HandleFunc("GET /security/events", RequireRole(RoleAdmin, h.events))
 }
 
+// GET /auth/config: what the sign-in screens need to know before a session,
+// such as whether sign-up is open.
+func (h *Handler) config(w http.ResponseWriter, r *http.Request) {
+	httpjson.Write(w, http.StatusOK, map[string]any{"signup_enabled": h.signupOn})
+}
+
 // POST /auth/signup
 func (h *Handler) signup(w http.ResponseWriter, r *http.Request) {
+	if !h.signupOn {
+		httpjson.WriteError(w, http.StatusForbidden, "signup_closed", "sign-up is closed; ask your company's admin for an invitation")
+		return
+	}
 	var in SignupInput
 	if err := httpjson.Decode(w, r, &in); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid_json", err.Error())

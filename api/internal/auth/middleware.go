@@ -53,6 +53,12 @@ func (c cookies) clear(w http.ResponseWriter) {
 	})
 }
 
+// WriteSessionCookie leaves a session open in the browser, for the modules
+// that start one outside this package (accepting an invitation).
+func WriteSessionCookie(w http.ResponseWriter, s NewSession, secure bool) {
+	cookies{secure: secure}.set(w, s.Token, s.Expires)
+}
+
 // tokenFrom reads the token from the cookie; "" if there is none.
 func tokenFrom(r *http.Request) string {
 	c, err := r.Cookie(cookieName)

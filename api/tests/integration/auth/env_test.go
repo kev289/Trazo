@@ -43,7 +43,7 @@ func newTestServer(t *testing.T) *testServer {
 	// Cookie without Secure because httptest uses http and not https.
 	// Behind a "proxy": each test client says its own address in
 	// X-Forwarded-For, so the per-IP limits of one test do not reach another.
-	auth.NewHandler(svc, auth.Options{IP: clientip.Resolver{TrustProxy: true}}).Register(mux, protected)
+	auth.NewHandler(svc, auth.Options{IP: clientip.Resolver{TrustProxy: true}, SignupEnabled: true}).Register(mux, protected)
 	users.NewHandler(users.NewService(users.NewRepo(pool))).Register(protected)
 	products.NewHandler(products.NewService(products.NewRepo(sqlcdb.New(pool)))).Register(protected)
 	mux.Handle("/", auth.NewMiddleware(svc, false).Require(protected))
